@@ -387,7 +387,7 @@ function addTimeEvent(type_from_load?: string, hour_from_load: string = '', desc
     item.id = eventId;
     item.setAttribute('draggable', 'true');
     const optionsHtml = timeEventTypeOptions(type).map((t) =>
-        `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`
+        `<option value="${esc(t)}" ${t === type ? 'selected' : ''}>${esc(t)}</option>`
     ).join('');
 
     const selectId = `type_${eventId}`;
