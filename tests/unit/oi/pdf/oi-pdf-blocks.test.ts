@@ -39,6 +39,7 @@ import {
     LAYOUT_BORDERED,
     LAYOUT_NONE,
     LAYOUT_PILL,
+    LAYOUT_PILL_GRID,
     pill,
     pillRow,
 } from '@oi/pdf/blocks.js';
@@ -241,7 +242,9 @@ describe('pill (OrderPdfStyle.kt:137-139, T11/T12)', () => {
 describe('pillRow (T7, T11)', () => {
     it('découpe en lignes de perRow, complète la dernière avec une cellule vide', () => {
         const result = pillRow(['a', 'b', 'c', 'd', 'e'], p, { perRow: 2 }) as ContentTable;
-        expect(result.layout).toBe(LAYOUT_NONE);
+        // Grille pleine largeur (04/12/2026) : gouttière horizontale de 3 pt,
+        // aucune bordure propre (chaque pilule dessine la sienne).
+        expect(result.layout).toBe(LAYOUT_PILL_GRID);
         expect(result.table.body).toHaveLength(3);
         result.table.body.forEach((row) => expect(row).toHaveLength(2));
         expect(result.table.body[2]?.[1]).toEqual({ text: '' });
