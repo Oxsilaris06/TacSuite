@@ -1164,7 +1164,7 @@ describe('buildOiDocDefinition — Ordre de Pénétration : même pastille inlin
 
         const pillShape =
             `{"text":[{"text":"1 ","bold":true,"color":"${PDF_LIGHT.accent}"},{"text":"A1","bold":true}],` +
-            `"alignment":"center","border":[true,true,true,true],` +
+            `"alignment":"center","verticalAlignment":"middle","border":[true,true,true,true],` +
             `"borderColor":["${PDF_LIGHT.accent}","${PDF_LIGHT.accent}","${PDF_LIGHT.accent}","${PDF_LIGHT.accent}"]}`;
         const occurrences = json.split(pillShape).length - 1;
         expect(occurrences).toBe(3);
