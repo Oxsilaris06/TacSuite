@@ -382,7 +382,11 @@ export function pill(
             : brokenText;
     return {
         table: {
-            widths: ['auto'],
+            // `*` (défaut 04/12/2026) : la pilule REMPLIT sa colonne. Avec
+            // `auto`, chaque case se réduisait à la largeur de son texte :
+            // grand vide entre les cases, dernière case poussée/coupée au
+            // bord droit (capture Nico).
+            widths: ['*'],
             body: [
                 [
                     {
@@ -400,12 +404,24 @@ export function pill(
 }
 
 /**
+ * Gouttière horizontale des cases pleine largeur (3 pt de chaque côté, soit
+ * 6 pt entre deux cases) : sans elle, les bordures des pilules se touchent.
+ * Aucun padding vertical : la hauteur de rangée reste celle de `LAYOUT_PILL`
+ * (comptée par `pillGridPt`, document-builder.ts).
+ */
+export const LAYOUT_PILL_GRID: CustomTableLayout = {
+    ...LAYOUT_NONE,
+    paddingLeft: () => 3,
+    paddingRight: () => 3,
+};
+
+/**
  * Grille commune à `pillRow`/`badgeRow` pour les pilules GÉNÉRIQUES (cadre
  * net `LAYOUT_PILL`, jamais de fond translucide) : pdfmake ne sait pas faire
  * retourner une ligne de `columns` — les éléments sont donc DÉCOUPÉS en
- * lignes de `perRow` cellules d'une table `LAYOUT_NONE`, la dernière ligne
- * étant complétée par des cellules vides `{ text: '' }` (pdfmake exige un
- * nombre de colonnes constant par ligne).
+ * lignes de `perRow` cellules d'une table `LAYOUT_PILL_GRID`, la dernière
+ * ligne étant complétée par des cellules vides `{ text: '' }` (pdfmake exige
+ * un nombre de colonnes constant par ligne).
  */
 function pillGrid(
     items: string[],
@@ -431,7 +447,7 @@ function pillGrid(
     }
     return {
         table: { widths: new Array(perRow).fill('*') as Array<'*'>, body: rows },
-        layout: LAYOUT_NONE,
+        layout: LAYOUT_PILL_GRID,
     };
 }
 

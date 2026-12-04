@@ -279,7 +279,10 @@ describe('addPatracdvrMember câble les événements tactiles (preuve wireDragga
         document.elementFromPoint = vi.fn((): Element => trash);
 
         btn.dispatchEvent(new TouchEvent('touchstart', { touches: [{ clientX: 1, clientY: 1 } as unknown as Touch] }));
-        btn.dispatchEvent(new TouchEvent('touchend', { changedTouches: [{ clientX: 1, clientY: 1 } as unknown as Touch] }));
+        // Un vrai geste vers la poubelle produit des touchmove : un tap seul ne
+        // déplace plus (défaut erratique corrigé le 04/12/2026).
+        btn.dispatchEvent(new TouchEvent('touchmove', { touches: [{ clientX: 1, clientY: 40 } as unknown as Touch] }));
+        btn.dispatchEvent(new TouchEvent('touchend', { changedTouches: [{ clientX: 1, clientY: 40 } as unknown as Touch] }));
 
         // R2-T2b : `handleTouchEnd` est désormais async (`await confirmDialog`) —
         // la suppression n'est effective qu'après résolution de la micro-tâche.

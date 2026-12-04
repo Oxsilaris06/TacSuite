@@ -360,7 +360,10 @@ describe('wireDraggableMember (SPEC §5.2, fusion patrac.js:224-226 — bonus, h
         document.elementFromPoint = vi.fn((): Element => trash);
 
         member.dispatchEvent(new TouchEvent('touchstart', { touches: [{ clientX: 1, clientY: 1 } as unknown as Touch] }));
-        member.dispatchEvent(new TouchEvent('touchend', { changedTouches: [{ clientX: 1, clientY: 1 } as unknown as Touch] }));
+        // Un vrai glisser vers la poubelle produit des touchmove : un simple tap
+        // ne doit plus être interprété comme un déplacement (défaut erratique).
+        member.dispatchEvent(new TouchEvent('touchmove', { touches: [{ clientX: 1, clientY: 40 } as unknown as Touch] }));
+        member.dispatchEvent(new TouchEvent('touchend', { changedTouches: [{ clientX: 1, clientY: 40 } as unknown as Touch] }));
 
         // R2-T2b : `handleTouchEnd` est désormais async (`await confirmDialog`) —
         // la suppression n'est effective qu'après résolution de la micro-tâche.
@@ -433,5 +436,142 @@ describe('photo principale d’adversaire (champ sans légende) et glisser-dépo
         m1.classList.add('dragging');
         extra.dispatchEvent(makeDragEvent('dragover'));
         expect(main.contains(m1)).toBe(true);
+    });
+});
+
+// ===========================================================================
+// Ergonomie du glisser-déposer (défauts signalés le 04/12/2026)
+// ===========================================================================
+
+/** Rect géométrique minimal : jsdom renvoie 0 partout, or le calcul d'insertion en dépend. */
+function stubRect(el: HTMLElement, top: number, height = 40): void {
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+        top,
+        left: 0,
+        height,
+        width: 120,
+        bottom: top + height,
+        right: 120,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+    } as DOMRect);
+}
+
+describe('PATRACDVR — le drop conserve la position calculée par le dragover', () => {
+    it('un member lâché entre A et B s’insère entre A et B (pas à la fin)', async () => {
+        const { wireDropContainer } = await import('@oi/drag-drop.js');
+        window.updateMemberButtonVisuals = vi.fn();
+        window.syncDomToStore = vi.fn();
+
+        const container = document.createElement('div');
+        container.id = 'vehicle_pos';
+        document.body.appendChild(container);
+        const a = makeMemberBtn('pos_a', 'India 1');
+        const b = makeMemberBtn('pos_b', 'India 1');
+        const c = makeMemberBtn('pos_c', 'India 1');
+        container.append(a, b, c);
+        stubRect(a, 0);
+        stubRect(b, 40);
+        stubRect(c, 80);
+        wireDropContainer(container);
+
+        c.classList.add('dragging');
+        container.dispatchEvent(makeDragEvent('dragover', { clientY: 50 }));
+        expect([...container.children].map((el) => el.id)).toEqual(['pos_a', 'pos_c', 'pos_b']);
+
+        const dt = new FakeDataTransfer();
+        dt.setData('text/plain', 'pos_c');
+        container.dispatchEvent(makeDragEvent('drop', { dataTransfer: dt as unknown as DataTransfer }));
+
+        expect([...container.children].map((el) => el.id)).toEqual(['pos_a', 'pos_c', 'pos_b']);
+    });
+});
+
+describe('PATRACDVR — tactile : un tap ne déplace pas, un glisser insère au bon endroit', () => {
+    function touchEvent(type: string, x: number, y: number): TouchEvent {
+        if (type === 'touchend') {
+            return new TouchEvent(type, { changedTouches: [{ clientX: x, clientY: y } as unknown as Touch] });
+        }
+        return new TouchEvent(type, { touches: [{ clientX: x, clientY: y } as unknown as Touch] });
+    }
+
+    it('appui sans mouvement : le membre reste à sa place et rien n’est enregistré', async () => {
+        const { wireDraggableMember } = await import('@oi/drag-drop.js');
+        window.updateMemberButtonVisuals = vi.fn();
+        const sync = vi.fn();
+        window.syncDomToStore = sync;
+
+        const container = document.createElement('div');
+        container.id = 'vehicle_tap';
+        container.className = 'patracdvr-members-container';
+        document.body.appendChild(container);
+        const a = makeMemberBtn('tap_a', 'India 1');
+        const b = makeMemberBtn('tap_b', 'India 1');
+        container.append(a, b);
+        wireDraggableMember(a);
+        document.elementFromPoint = vi.fn((): Element => a);
+
+        a.dispatchEvent(touchEvent('touchstart', 10, 10));
+        a.dispatchEvent(touchEvent('touchend', 10, 10));
+
+        expect([...container.children].map((el) => el.id)).toEqual(['tap_a', 'tap_b']);
+        expect(sync).not.toHaveBeenCalled();
+    });
+
+    it('glisser entre A et B insère à cet endroit (pas en fin de liste)', async () => {
+        const { wireDraggableMember } = await import('@oi/drag-drop.js');
+        window.updateMemberButtonVisuals = vi.fn();
+        window.syncDomToStore = vi.fn();
+
+        const container = document.createElement('div');
+        container.id = 'vehicle_touch_pos';
+        container.className = 'patracdvr-members-container';
+        document.body.appendChild(container);
+        const a = makeMemberBtn('tpos_a', 'India 1');
+        const b = makeMemberBtn('tpos_b', 'India 1');
+        const c = makeMemberBtn('tpos_c', 'India 1');
+        container.append(a, b, c);
+        stubRect(a, 0);
+        stubRect(b, 40);
+        stubRect(c, 80);
+        wireDraggableMember(c);
+        document.elementFromPoint = vi.fn((): Element => b);
+
+        c.dispatchEvent(touchEvent('touchstart', 10, 100));
+        c.dispatchEvent(touchEvent('touchmove', 10, 50));
+        c.dispatchEvent(touchEvent('touchend', 10, 50));
+
+        expect([...container.children].map((el) => el.id)).toEqual(['tpos_a', 'tpos_c', 'tpos_b']);
+    });
+});
+
+describe('abandon du glisser — aucun déplacement fantôme', () => {
+    it('un member survolé puis lâché hors zone revient dans son conteneur d’origine', async () => {
+        const { wireDropContainer } = await import('@oi/drag-drop.js');
+        window.initDocumentDragTransfer();
+        window.updateMemberButtonVisuals = vi.fn();
+        window.syncDomToStore = vi.fn();
+
+        const source = document.createElement('div');
+        source.className = 'patracdvr-members-container';
+        const target = document.createElement('div');
+        target.className = 'patracdvr-members-container';
+        document.body.append(source, target);
+        wireDropContainer(target);
+        const member = makeMemberBtn('abandon_member', 'India 1');
+        source.appendChild(member);
+
+        const dt = new FakeDataTransfer();
+        member.dispatchEvent(makeDragEvent('dragstart', { dataTransfer: dt as unknown as DataTransfer }));
+        // drag.js pose `.dragging` dans un setTimeout(0) : sous jsdom la classe
+        // n'est pas encore là au dispatch synchrone du dragover.
+        member.classList.add('dragging');
+        target.dispatchEvent(makeDragEvent('dragover', { clientY: 0 }));
+        expect(member.parentElement).toBe(target);
+
+        member.dispatchEvent(makeDragEvent('dragend'));
+
+        expect(member.parentElement).toBe(source);
     });
 });

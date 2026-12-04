@@ -767,6 +767,8 @@ function _setupOrderDropZone(container: HTMLElement, type: 'colonne' | 'penetrat
         e.preventDefault();
         const dragging = container.querySelector<HTMLElement>(`.${type}-chip.dragging`);
         if (!dragging) return;
+        // Cible de dépôt claire (défaut signalé le 04/12/2026).
+        container.classList.add('drop-target');
 
         const siblings = [...container.querySelectorAll<HTMLElement>(`.${type}-chip:not(.dragging)`)];
         const afterElement = siblings.reduce<{ offset: number; element: HTMLElement | undefined }>((closest, child) => {
@@ -784,6 +786,8 @@ function _setupOrderDropZone(container: HTMLElement, type: 'colonne' | 'penetrat
             container.insertBefore(dragging, afterElement);
         }
     });
+    container.addEventListener('dragleave', () => container.classList.remove('drop-target'));
+    container.addEventListener('drop', () => container.classList.remove('drop-target'));
     // T6 — réordonnancement tactile (le DnD HTML5 ci-dessus ne marche qu'à la souris).
     _enableTouchSort(container, `.${type}-chip`, () => { _updateOrderPositions(container); window.syncDomToStore(); });
 }
