@@ -189,6 +189,13 @@ import JSZip from 'jszip';
 
 import { LOCAL_STORAGE_KEY, Store, dbManager, memberConfig } from '@oi/init.js';
 import { collectCoherence } from '@oi/coherence.js';
+import {
+    canAddTimeEvent,
+    initChronologyAddWatch,
+    syncTimeEventAddButton,
+    timeEventTypeOptions,
+} from '@oi/chronologie.js';
+import { buildRecapHtml } from '@oi/recap.js';
 import { createAnnotatedImageBlob } from '@oi/dessin.js';
 import { setupQuickEditPanel } from '@oi/patrac.js';
 import { isSafeId, reencodeSansExif, refreshCaptionPlaceholders } from '@oi/outils.js';
@@ -349,6 +356,9 @@ function addTimeEvent(type_from_load?: string, hour_from_load: string = '', desc
     const container = document.getElementById('time_events_container');
     if (!container) return;
     const isLoadingFromFile = type_from_load !== undefined;
+    // T99 (100 jalons) est le maximum ; le chargement d'une session ancienne
+    // reste toujours accepté (aucune perte de données à la réouverture).
+    if (!isLoadingFromFile && !canAddTimeEvent(container.children.length)) return;
 
     let type: string;
     const hour = hour_from_load;
@@ -376,7 +386,7 @@ function addTimeEvent(type_from_load?: string, hour_from_load: string = '', desc
     item.className = 'dynamic-list-item time-item draggable';
     item.id = eventId;
     item.setAttribute('draggable', 'true');
-    const optionsHtml = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5'].map((t) =>
+    const optionsHtml = timeEventTypeOptions(type).map((t) =>
         `<option value="${t}" ${t === type ? 'selected' : ''}>${t}</option>`
     ).join('');
 
@@ -393,6 +403,7 @@ function addTimeEvent(type_from_load?: string, hour_from_load: string = '', desc
                 <input type="text" id="${descId}" class="time-description-input" placeholder="Description" value="${esc(desc)}" data-action="sync-dom-to-store">
                 <button type="button" class="remove-btn" data-action="remove-parent" aria-label="Supprimer cet événement"><span class="material-symbols-outlined">close</span></button>`;
     container.appendChild(item);
+    syncTimeEventAddButton();
 }
 
 // formulaires.js:155-162
@@ -888,6 +899,8 @@ window.addEventListener('oi:save-failed', () => updateAppAutosave(false));
 
 // formulaires.js:551-742
 async function loadFormData(): Promise<boolean> {
+    // Bouton « Ajouter Événement » borné à T99, réactivé après suppression.
+    initChronologyAddWatch();
     window.isFormLoading = true;
     let loadedOk = false;
     try {
@@ -1152,18 +1165,16 @@ function checkCoherence(): boolean {
 
     const recapFinalisation = document.getElementById('recap_finalisation');
     if (recapFinalisation) {
-        let recapHtml = '<h4>Synthèse des Éléments Clés :</h4><ul>';
-        recapHtml += `<li>Opération du ${esc(getVal('date_op').split('-').reverse().join('/')) || 'non renseigné'} - H: ${esc(getVal('heure_execution')) || 'non renseigné'}</li>`;
-        if (Store.state.formData.adversaries) {
-            Store.state.formData.adversaries.forEach((adv, i) => {
-                recapHtml += `<li>Objectif ${i + 1} : ${esc(adv.nom_adversaire) || 'Sans Nom'}</li>`;
-            });
-        }
-        recapHtml += `<li>Équipe INDIA : ${esc(indiaMembers.map((m) => m.trigramme).join(', ')) || 'non renseigné'}</li>`;
-        recapHtml += `<li>Équipe AO : ${esc(aoMembers.map((m) => m.trigramme).join(', ')) || 'non renseigné'}</li>`;
-        recapHtml += `<li>Hypothèses : ${esc((Store.state.formData.hypotheses || []).slice(0, 1).join(', ').substring(0, 30)) || 'non renseigné'}</li>`;
-        recapHtml += '</ul>';
-        recapFinalisation.innerHTML = recapHtml;
+        // Texte intégral, toutes les hypothèses (défaut signalé le 04/12/2026).
+        recapFinalisation.innerHTML = buildRecapHtml({
+            dateOp: getVal('date_op'),
+            heure: getVal('heure_execution'),
+            adversaries: ((Store.state.formData.adversaries as OiAdversary[] | undefined) || [])
+                .map((adv) => String(adv['nom_adversaire'] ?? '')),
+            india: indiaMembers.map((m) => m.trigramme),
+            ao: aoMembers.map((m) => m.trigramme),
+            hypotheses: Store.state.formData.hypotheses || [],
+        });
     }
 
     return alerts.length === 0;
