@@ -913,11 +913,17 @@ export function kvTable(
  * légende grasse couleur accent d'avant (trop lourde pour un rendu « pleine
  * page, une photo » premium).
  */
-export function figure(dataUrl: string | null, boxPt: [number, number], p: OiPdfPalette, caption?: string): Content {
+export function figure(dataUrl: string | null, boxPt: [number, number], p: OiPdfPalette, caption?: string, cover = false): Content {
     if (dataUrl === null || dataUrl === '') {
         return { text: '' };
     }
-    const image: Content = { image: dataUrl, fit: boxPt, alignment: 'center' };
+    // `cover` : le cadre `boxPt` est REMPLI en largeur et en hauteur, l'image
+    // est recadrée au ratio (jamais déformée). C'est le comportement des
+    // photos « Baptême terrain » à taille maximale (04/12/2026) ; les autres
+    // galeries gardent `fit` (image entière).
+    const image: Content = cover
+        ? { image: dataUrl, cover: { width: boxPt[0], height: boxPt[1], align: 'center', valign: 'center' } }
+        : { image: dataUrl, fit: boxPt, alignment: 'center' };
     if (caption === undefined || caption === '') {
         return image;
     }
@@ -1103,7 +1109,7 @@ function galleryInput(e: GalleryEntry): GalleryPhoto {
  *  image basse définition peut ne mesurer que quelques points, sa légende
  *  reste repliée sur quelques lignes lisibles, jamais un caractère par ligne. */
 function galleryCell(e: GalleryEntry, slot: GallerySlot, cellWidthPt: number, p: OiPdfPalette): Content[] {
-    const items: Content[] = [figure(e.ref, [slot.width, slot.height], p, e.caption)];
+    const items: Content[] = [figure(e.ref, [slot.width, slot.height], p, e.caption, slot.cover === true)];
     if (slot.lowRes) {
         items.push({ text: LOW_RES_MENTION, fontSize: GALLERY_LOW_RES_FONT_PT, color: p.warning, alignment: 'center' });
     }
