@@ -84,7 +84,9 @@ vi.mock('@shared/feedback.js', async (importOriginal) => ({
 import { dbManager, Store } from '@oi/init.js';
 import { OI_PHOTO_CAPTION_MAX } from '@oi/sections.js';
 import {
+    PHOTO_DROP_MAX_BYTES,
     handleCustomBackgroundChange,
+    handleDroppedPhotoFiles,
     handleFileChange,
     removeCustomBackground,
     removeImage,
@@ -480,5 +482,96 @@ describe('(f) syncAllThumbnails', () => {
         expect(mirrored).not.toBeNull();
         expect(mirrored?.dataset.refId).toBe(previewImg?.id);
         expect(mirrored?.src).toBe(previewImg?.src);
+    });
+});
+
+
+// ---------------------------------------------------------------------------
+// (g) Dépôt de fichiers photo (drag & drop depuis le bureau)
+// ---------------------------------------------------------------------------
+
+/** Événement `drop` minimal : jsdom n'a ni DragEvent ni DataTransfer. */
+function dropEvent(files: File[]): Event {
+    const evt = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(evt, 'dataTransfer', {
+        value: { files, types: ['Files'] },
+        configurable: true,
+    });
+    return evt;
+}
+
+describe('(g) dépôt de photos — sûr en cas d’échec', () => {
+    function dropField(): HTMLElement {
+        document.body.innerHTML = '<div id="drop_field" class="image-preview-container" data-is-single="false"></div>';
+        return byId('drop_field');
+    }
+
+    it('importe une image déposée sur le champ (même pipeline que le sélecteur)', async () => {
+        const container = dropField();
+        const added = await handleDroppedPhotoFiles([makeFile('drop.jpg')], container);
+
+        expect(added).toBe(1);
+        expect(compressImageMock).toHaveBeenCalledTimes(1);
+        expect(dbManager.putItem).toHaveBeenCalledTimes(1);
+        expect(container.querySelectorAll('.image-preview-item')).toHaveLength(1);
+    });
+
+    it('refuse un fichier non image, sans rien stocker ni casser l’état', async () => {
+        const container = dropField();
+        const added = await handleDroppedPhotoFiles([makeFile('notes.txt', 'text/plain')], container);
+
+        expect(added).toBe(0);
+        expect(compressImageMock).not.toHaveBeenCalled();
+        expect(dbManager.putItem).not.toHaveBeenCalled();
+        expect(container.querySelectorAll('.image-preview-item')).toHaveLength(0);
+        expect(toastSpy.mock.calls.some(([msg]) => String(msg).includes('notes.txt'))).toBe(true);
+    });
+
+    it('refuse un fichier trop lourd AVANT de le décoder (message clair)', async () => {
+        const container = dropField();
+        const huge = makeFile('enorme.jpg');
+        Object.defineProperty(huge, 'size', { value: PHOTO_DROP_MAX_BYTES + 1 });
+
+        const added = await handleDroppedPhotoFiles([huge], container);
+
+        expect(added).toBe(0);
+        expect(compressImageMock).not.toHaveBeenCalled();
+        expect(dbManager.putItem).not.toHaveBeenCalled();
+        expect(toastSpy.mock.calls.some(([msg]) => String(msg).includes('trop lourde'))).toBe(true);
+        expect(toastSpy.mock.calls.some(([msg]) => String(msg).includes('enorme.jpg'))).toBe(true);
+    });
+
+    it('quota de stockage : message clair, aucune vignette, photos existantes intactes', async () => {
+        const container = dropField();
+        const existing = document.createElement('div');
+        existing.className = 'image-preview-item';
+        existing.id = 'existing_item';
+        existing.innerHTML = '<img id="existing" class="image-preview">';
+        container.appendChild(existing);
+        vi.mocked(dbManager.putItem).mockRejectedValueOnce(new DOMException('quota', 'QuotaExceededError'));
+
+        const added = await handleDroppedPhotoFiles([makeFile('quota.jpg')], container);
+
+        expect(added).toBe(0);
+        expect(container.querySelectorAll('.image-preview-item')).toHaveLength(1);
+        expect(container.querySelector('#existing_item')).not.toBeNull();
+        expect(toastSpy.mock.calls.some(([msg]) => String(msg).includes('Stockage plein'))).toBe(true);
+    });
+
+    it('un drop sur un champ photo déclenche l’import (écouteur délégué)', async () => {
+        const container = dropField();
+        container.dispatchEvent(dropEvent([makeFile('delegue.jpg')]));
+
+        await vi.waitFor(() => {
+            expect(container.querySelectorAll('.image-preview-item')).toHaveLength(1);
+        });
+    });
+
+    it('un drop hors champ photo (abandon) ne stocke rien', async () => {
+        document.body.innerHTML = '<div id="hors_champ">hors champ</div>';
+        document.getElementById('hors_champ')?.dispatchEvent(dropEvent([makeFile('abandon.jpg')]));
+
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(dbManager.putItem).not.toHaveBeenCalled();
     });
 });
