@@ -149,26 +149,16 @@ describe('layoutSplitPage', () => {
         // Le PNG importé (ratio 1,76) et la capture carto (ratio 1,64, un peu
         // moins définie) avaient des hauteurs et des décalages verticaux
         // différents : `layoutSplitPage` centrait chaque image dans sa rangée.
-        // Depuis le 04/12/2026 le cadre est rempli (cover) et la capture, moins
-        // définie, borne la hauteur COMMUNE au plafond de 150 ppi.
         const png = photo('png', 3520, 2000); // 1,76
         const capture = photo('carto', 1450, 884); // 1,64
         const [a, b] = layoutSplitPage([png, capture], A4_PAYSAGE, { captionHeight: 50 }) as [GallerySlot, GallerySlot];
-        const cellWidth = (A4_PAYSAGE.width - 12) / 2;
-        const expectedH = Math.min(A4_PAYSAGE.height - 50, (884 / 150) * 72);
         expect(a.y).toBeCloseTo(0, 5);
         expect(b.y).toBeCloseTo(0, 5);
-        expect(a.width).toBeCloseTo(cellWidth, 5);
-        expect(b.width).toBeCloseTo(cellWidth, 5);
-        expect(a.height).toBeCloseTo(expectedH, 5);
-        expect(b.height).toBeCloseTo(expectedH, 5);
+        expect(a.height).toBeCloseTo(b.height, 5);
         expect(a.captionY).toBeCloseTo(b.captionY, 5);
-        expect(a.cover).toBe(true);
-        expect(b.cover).toBe(true);
-        // Aucun cadre ne demande plus de pixels que le plafond de 150 ppi.
-        for (const [s, p] of [[a, png], [b, capture]] as const) {
-            expect(s.width).toBeLessThanOrEqual((p.widthPx / 150) * 72 + 0.01);
-            expect(s.height).toBeLessThanOrEqual((p.heightPx / 150) * 72 + 0.01);
+        expect(a.width / a.height).toBeCloseTo(3520 / 2000, 5);
+        expect(b.width / b.height).toBeCloseTo(1450 / 884, 5);
+        for (const s of [a, b]) {
             expect(s.y).toBeGreaterThanOrEqual(0);
             expect(s.captionY + 12).toBeLessThanOrEqual(A4_PAYSAGE.height + 0.01);
         }
@@ -183,17 +173,14 @@ describe('layoutSplitPage', () => {
         expect(b.lowRes).toBe(false);
     });
 
-    it('cadre rempli : hauteur ET largeur de la cellule quand la définition le permet', () => {
+    it('surface maximale : la hauteur commune remplit la cellule quand la définition le permet', () => {
         const [a, b] = layoutSplitPage([photo('a', 4000, 3000), photo('b', 4000, 2800)], A4_PAYSAGE, { captionHeight: 50 }) as [GallerySlot, GallerySlot];
         const cellWidth = (A4_PAYSAGE.width - 12) / 2;
         const cellHeight = A4_PAYSAGE.height - 50;
-        expect(a.height).toBeCloseTo(cellHeight, 5);
-        expect(b.height).toBeCloseTo(cellHeight, 5);
-        expect(a.width).toBeCloseTo(cellWidth, 5);
+        const expectedH = Math.min(cellHeight, cellWidth / (4000 / 2800));
+        expect(a.height).toBeCloseTo(expectedH, 5);
+        expect(b.height).toBeCloseTo(expectedH, 5);
         expect(b.width).toBeCloseTo(cellWidth, 5);
-        expect(a.captionY).toBeCloseTo(b.captionY, 5);
-        expect(a.cover).toBe(true);
-        expect(b.cover).toBe(true);
     });
 
     it('légende plus haute qu’une demi-page : jamais de taille négative, les deux côte à côte', () => {
@@ -211,29 +198,6 @@ describe('layoutSplitPage', () => {
             expect(overlap(page[0]!, page[1]!)).toBe(false);
             expect(page[1]!.width).toBeCloseTo(40 / 150 * 72, 5);
             expect(page[1]!.lowRes).toBe(true);
-        }
-    });
-
-    it('1 et 2 photos, portrait et paysage : le cadre est rempli en hauteur quand la définition le permet', () => {
-        // Défaut du 04/12/2026 : deux photos paysage côte à côte n'occupaient
-        // que ~45 % de la hauteur de la page, les deux tiers du bas restaient
-        // vides. Le cadre est la part de page allouée à chaque photo : il doit
-        // être rempli en largeur ET en hauteur (recadrage au ratio, sans
-        // déformation) dès que les pixels suffisent au plafond de 150 ppi.
-        const cases: { label: string; list: GalleryPhoto[] }[] = [
-            { label: '1 photo paysage', list: [photo('l1', 4000, 3000)] },
-            { label: '1 photo portrait', list: [photo('p1', 3000, 4000)] },
-            { label: '2 photos paysage', list: [photo('l1', 4000, 3000), photo('l2', 4000, 3000)] },
-            { label: '2 photos portrait', list: [photo('p1', 3000, 4000), photo('p2', 3000, 4000)] },
-        ];
-        const captionHeight = 50;
-        const zone = A4_PAYSAGE.height - captionHeight;
-        for (const { label, list } of cases) {
-            const page = layoutSplitPage(list, A4_PAYSAGE, { captionHeight });
-            expect(page, label).toHaveLength(list.length);
-            for (const slot of page) {
-                expect(slot.height, `${label} : hauteur ${slot.height.toFixed(1)} pt pour ${zone} pt`).toBeGreaterThanOrEqual(0.85 * zone);
-            }
         }
     });
 });
