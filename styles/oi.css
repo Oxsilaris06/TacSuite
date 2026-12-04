@@ -1354,6 +1354,14 @@
             margin-block-start: var(--space-3);
         }
 
+        /* Cible de dépôt lisible : membres (souris/tactile) et fichiers photo. */
+        .drop-target,
+        .photo-drop-target {
+            outline: 2px dashed var(--accent-blue);
+            outline-offset: 3px;
+            background: color-mix(in srgb, var(--accent-blue) 8%, transparent);
+        }
+
         .image-preview-item {
             position: relative;
             display: flex;

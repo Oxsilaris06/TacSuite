@@ -88,6 +88,16 @@
  * (`oi-drag-drop`).
  */
 
+/**
+ * ÉCARTS 04/12/2026 (défauts signalés par Nico) — au-delà du port verbatim :
+ *  - un drop de membre conserve la position calculée par le dragover (jamais
+ *    un `appendChild` aveugle en fin de liste) ;
+ *  - tactile : seuil de 8 px (un tap ne déplace plus), insertion à la position
+ *    du doigt, `touchcancel` nettoie un geste annulé par le scroll ;
+ *  - abandon d'un glisser (membre, photo, jalon) : retour à la position
+ *    d'origine au `dragend` si aucun drop n'a été reçu ;
+ *  - cible de dépôt signalée par la classe `.drop-target` (CSS oi.css).
+ */
 import { getDragAfterElement, photoRoom } from '@oi/outils.js';
 import { oiState } from '@oi/state.js';
 import { confirmDialog } from '@shared/feedback.js';
@@ -98,12 +108,75 @@ let touchDragItem: HTMLElement | null = null;
 let touchDragClone: HTMLElement | null = null;
 let touchStartX = 0;
 let touchStartY = 0;
-// drag.js:9-10 — assignées dans handleTouchStart (:34-35) mais jamais LUES
-// nulle part dans l'original (dead state, pas un oubli de portage) ;
-// référence `void` pour satisfaire `noUnusedLocals` sans changer le
-// comportement, même précédent que `@pctac/tchap-live.ts:1266-1270`.
-void touchStartX;
-void touchStartY;
+// Défaut signalé le 04/12/2026 : un simple tap déplaçait le membre en fin de
+// liste (aucun seuil de mouvement). Un glisser ne commence qu'au-delà de ce
+// seuil, comme `UIPlatform.sortable` (ui-platform.ts).
+const TOUCH_DRAG_THRESHOLD_PX = 8;
+/** Un vrai glisser tactile a commencé (clone créé) — un tap ne déplace jamais. */
+let touchDragStarted = false;
+/** Éléments dont un drop « commit » le déplacement (les chips d'ordre ont leur propre logique). */
+const COMMITTED_DRAG_SELECTOR = '.patracdvr-member-btn, .image-preview-item, .time-item';
+interface DragOrigin {
+    item: HTMLElement;
+    parent: HTMLElement;
+    next: Node | null;
+}
+/** Position d'origine du glisser en cours : restauration si le drop est abandonné. */
+let dragOrigin: DragOrigin | null = null;
+let dragCommitted = false;
+
+/** Retire les marques visuelles de cible de dépôt (tous conteneurs). */
+function clearDropHighlights(): void {
+    document.querySelectorAll('.drop-target, .drag-over').forEach((el) => el.classList.remove('drop-target', 'drag-over'));
+    document.querySelectorAll<HTMLElement>('.patracdvr-members-container, #unassigned_members_container').forEach((el) => {
+        el.style.border = '1px dashed var(--border-color)';
+    });
+}
+
+/** Positionne le clone tactile sous le doigt (centré). */
+function positionTouchClone(clientX: number, clientY: number): void {
+    if (!touchDragClone) return;
+    touchDragClone.style.left = (clientX - touchDragClone.offsetWidth / 2) + 'px';
+    touchDragClone.style.top = (clientY - touchDragClone.offsetHeight / 2) + 'px';
+}
+
+/**
+ * Démarre le vrai glisser tactile : clone visuel + original atténué.
+ * Appelé seulement après `TOUCH_DRAG_THRESHOLD_PX` de mouvement — un tap ou un
+ * défilement ne déplace donc plus le membre.
+ */
+function startTouchDrag(touch: Touch): void {
+    if (!touchDragItem || touchDragClone) return;
+    const target = touchDragItem;
+    touchDragClone = target.cloneNode(true) as HTMLElement;
+    touchDragClone.style.position = 'fixed';
+    touchDragClone.style.zIndex = '9999';
+    touchDragClone.style.opacity = '0.8';
+    touchDragClone.style.width = target.offsetWidth + 'px';
+    touchDragClone.style.pointerEvents = 'none'; // Important pour détecter l'élément dessous
+    touchDragClone.classList.add('dragging');
+    touchDragClone.style.left = '-9999px';
+    touchDragClone.style.top = '-9999px';
+    document.body.appendChild(touchDragClone);
+    touchDragStarted = true;
+    target.style.opacity = '0.4';
+    // Exclut l'original du calcul de position (`getDragAfterElement` ignore `.dragging`).
+    target.classList.add('dragging');
+    positionTouchClone(touch.clientX, touch.clientY);
+}
+
+/** Nettoie un glisser tactile interrompu (touchend, touchcancel, scroll). */
+function resetTouchDrag(): void {
+    if (touchDragClone) touchDragClone.remove();
+    if (touchDragItem) {
+        touchDragItem.style.opacity = '1';
+        touchDragItem.classList.remove('dragging');
+    }
+    clearDropHighlights();
+    touchDragItem = null;
+    touchDragClone = null;
+    touchDragStarted = false;
+}
 
 // drag.js:12-20 — VERBATIM (résolution tardive par window, RÈGLE D'OR SPEC §2.2).
 function persistAfterDrag(): void {
@@ -140,50 +213,41 @@ function handleTouchStart(e: TouchEvent): void {
     const touch = e.touches[0];
     if (!touch) return;
 
+    // Pas de clone ni d'atténuation ici : on attend un vrai mouvement
+    // (handleTouchMove). Un tap reste un tap (ouverture de l'édition rapide).
     touchDragItem = target;
+    touchDragStarted = false;
+    touchDragClone = null;
     touchStartX = touch.clientX;
     touchStartY = touch.clientY;
-
-    // Créer un clone visuel pour suivre le doigt
-    // drag.js:38 — `cloneNode` retourne `Node` en TS ; copie profonde d'un
-    // `HTMLElement` ⇒ structurellement identique, cast `as HTMLElement`.
-    touchDragClone = target.cloneNode(true) as HTMLElement;
-    touchDragClone.style.position = 'fixed';
-    touchDragClone.style.zIndex = '9999';
-    touchDragClone.style.opacity = '0.8';
-    touchDragClone.style.width = target.offsetWidth + 'px';
-    touchDragClone.style.pointerEvents = 'none'; // Important pour détecter l'élément dessous
-    touchDragClone.classList.add('dragging');
-
-    // Position initiale hors écran pour éviter le flash
-    touchDragClone.style.left = '-9999px';
-    touchDragClone.style.top = '-9999px';
-
-    document.body.appendChild(touchDragClone);
-
-    // Feedback visuel sur l'original
-    target.style.opacity = '0.4';
 }
 
 // drag.js:56-89
 function handleTouchMove(e: TouchEvent): void {
-    if (!touchDragItem || !touchDragClone) return;
-
-    // Empêcher le scroll de la page pendant le drag
-    if (e.cancelable) e.preventDefault();
+    if (!touchDragItem) return;
 
     // drag.js:62 — même garde que handleTouchStart (jamais empruntée en pratique).
     const touch = e.touches[0];
     if (!touch) return;
 
+    // Seuil : tant que le doigt n'a pas bougé d'assez, on laisse le scroll.
+    if (!touchDragStarted) {
+        const dx = touch.clientX - touchStartX;
+        const dy = touch.clientY - touchStartY;
+        if (Math.hypot(dx, dy) <= TOUCH_DRAG_THRESHOLD_PX) return;
+        startTouchDrag(touch);
+    }
+
+    // Empêcher le scroll de la page pendant le drag
+    if (e.cancelable) e.preventDefault();
+
     // Déplacer le clone
-    touchDragClone.style.left = (touch.clientX - (touchDragClone.offsetWidth / 2)) + 'px';
-    touchDragClone.style.top = (touch.clientY - (touchDragClone.offsetHeight / 2)) + 'px';
+    positionTouchClone(touch.clientX, touch.clientY);
 
     // Identifier la zone de drop sous le doigt
-    touchDragClone.style.display = 'none'; // Cacher brièvement pour voir dessous
+    if (touchDragClone) touchDragClone.style.display = 'none'; // Cacher brièvement pour voir dessous
     const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
-    touchDragClone.style.display = 'block';
+    if (touchDragClone) touchDragClone.style.display = 'block';
 
     if (!elemBelow) return;
 
@@ -191,14 +255,14 @@ function handleTouchMove(e: TouchEvent): void {
     const droppableBelow = elemBelow.closest<HTMLElement>('.patracdvr-members-container, #unassigned_members_container, #trashCan');
 
     // Gestion visuelle des bordures (Feedback)
-    document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
-    document.querySelectorAll<HTMLElement>('.patracdvr-members-container, #unassigned_members_container').forEach(el => el.style.border = '1px dashed var(--border-color)');
+    clearDropHighlights();
 
     if (droppableBelow) {
         if (droppableBelow.id === 'trashCan') {
             droppableBelow.classList.add('drag-over');
         } else {
             droppableBelow.style.border = '2px dashed var(--accent-blue)';
+            droppableBelow.classList.add('drop-target');
         }
     }
 }
@@ -208,24 +272,30 @@ function handleTouchMove(e: TouchEvent): void {
 // DOM (`touchend`), la promesse renvoyée n'est pas consommée par l'appelant.
 async function handleTouchEnd(e: TouchEvent): Promise<void> {
     if (!touchDragItem) return;
+    // Tap (aucun mouvement au-delà du seuil) : on ne déplace rien, on ne
+    // persiste rien — le clic d'édition rapide garde son effet.
+    if (!touchDragStarted) {
+        resetTouchDrag();
+        return;
+    }
 
     // drag.js:94 — `TouchList[0]` (changedTouches) : même garde que
     // handleTouchStart/handleTouchMove, jamais empruntée en pratique.
     const touch = e.changedTouches[0]; // Position finale
-    if (!touch) return;
+    if (!touch) {
+        resetTouchDrag();
+        return;
+    }
 
     // Nettoyage visuel
     if (touchDragClone) touchDragClone.remove();
     touchDragItem.style.opacity = '1';
-
-    document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
-    document.querySelectorAll<HTMLElement>('.patracdvr-members-container, #unassigned_members_container').forEach(el => el.style.border = '1px dashed var(--border-color)');
+    clearDropHighlights();
 
     // Identifier la cible finale
     // drag.js:104 — `x && (x.prop = …)` (expression-statement) rejeté par
     // `@typescript-eslint/no-unused-expressions` ; réécrit en `if`, même
     // effet exact (court-circuit ⇔ garde).
-    if (touchDragClone) touchDragClone.style.display = 'none'; // Juste au cas où
     const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
 
     // 1. Gestion Drop : POUBELLE
@@ -252,39 +322,51 @@ async function handleTouchEnd(e: TouchEvent): Promise<void> {
             }
             persistAfterDrag();
         }
-    }
-    // 2. Gestion Drop : CONTENEURS (Véhicules ou Non assigné)
-    else {
-        const dropContainer = elemBelow ? elemBelow.closest<HTMLElement>('.patracdvr-members-container, #unassigned_members_container') : null;
-
-        if (dropContainer) {
-            // Logique d'insertion (similaire à handleDrop PC)
-            dropContainer.appendChild(touchDragItem);
-
-            const isUnassignedZone = dropContainer.id === 'unassigned_members_container';
-            if (isUnassignedZone) {
-                touchDragItem.dataset.cellule = 'Sans';
-                touchDragItem.dataset.fonction = 'Sans';
-            } else {
-                if (touchDragItem.dataset.cellule === 'Sans') {
-                    touchDragItem.dataset.cellule = 'India 1';
-                }
-            }
-
-            window.updateMemberButtonVisuals(touchDragItem);
-            if (touchDragItem.id === oiState.activeMemberId) {
-                touchDragItem.classList.remove('member-active');
-                oiState.activeMemberId = null;
-                const quickEditPanel = document.getElementById('quickEditPanel');
-                if (quickEditPanel) quickEditPanel.style.display = 'none';
-            }
-            persistAfterDrag();
+        if (touchDragItem === item) {
+            touchDragItem.classList.remove('dragging');
+            touchDragItem = null;
+            touchDragClone = null;
+            touchDragStarted = false;
         }
+        return;
+    }
+
+    // 2. Gestion Drop : CONTENEURS (Véhicules ou Non assigné)
+    const dropContainer = elemBelow ? elemBelow.closest<HTMLElement>('.patracdvr-members-container, #unassigned_members_container') : null;
+
+    if (dropContainer) {
+        // Insertion À LA POSITION du doigt (et non en fin de liste) : même
+        // calcul que la souris (`getDragAfterElement`), l'original ignorait
+        // la position et produisait des sauts erratiques.
+        const afterElement = getDragAfterElement(dropContainer, touch.clientY);
+        if (afterElement == null) {
+            dropContainer.appendChild(touchDragItem);
+        } else {
+            dropContainer.insertBefore(touchDragItem, afterElement);
+        }
+
+        const isUnassignedZone = dropContainer.id === 'unassigned_members_container';
+        if (isUnassignedZone) {
+            touchDragItem.dataset.cellule = 'Sans';
+            touchDragItem.dataset.fonction = 'Sans';
+        } else {
+            if (touchDragItem.dataset.cellule === 'Sans') {
+                touchDragItem.dataset.cellule = 'India 1';
+            }
+        }
+
+        window.updateMemberButtonVisuals(touchDragItem);
+        if (touchDragItem.id === oiState.activeMemberId) {
+            touchDragItem.classList.remove('member-active');
+            oiState.activeMemberId = null;
+            const quickEditPanel = document.getElementById('quickEditPanel');
+            if (quickEditPanel) quickEditPanel.style.display = 'none';
+        }
+        persistAfterDrag();
     }
 
     // Reset variables
-    touchDragItem = null;
-    touchDragClone = null;
+    resetTouchDrag();
 }
 
 // drag.js:153-167
@@ -300,6 +382,7 @@ function handleDragEnter(e: DragEvent): void {
             targetContainer.classList.add('drag-over');
         } else {
             targetContainer.style.border = '2px dashed var(--accent-blue)';
+            targetContainer.classList.add('drop-target');
         }
     }
 }
@@ -353,6 +436,7 @@ function handleDragOver(e: DragEvent): void {
         } else {
             targetContainer.insertBefore(draggedItem, afterElement);
         }
+        targetContainer.classList.add('drop-target');
     }
 }
 
@@ -363,6 +447,7 @@ function handleDragLeave(e: DragEvent): void {
         targetContainer.classList.remove('drag-over');
     } else {
         targetContainer.style.border = '1px dashed var(--border-color)';
+        targetContainer.classList.remove('drop-target');
     }
 }
 
@@ -379,10 +464,19 @@ function handleDrop(e: DragEvent): void {
     }
 
     targetContainer.style.border = '1px dashed var(--border-color)';
+    targetContainer.classList.remove('drop-target');
 
     if (draggedItem && draggedItem.classList.contains('patracdvr-member-btn')) {
-        // L'ordre a déjà été géré dans handleDragOver, on s'assure juste du parentage
-        targetContainer.appendChild(draggedItem);
+        // Le dragover a normalement déjà inséré à la position du curseur. Si le
+        // drop arrive sans dragover intermédiaire (changement de cible), on
+        // insère au même endroit calculé — jamais `appendChild` aveugle, qui
+        // faisait sauter le membre en fin de liste (défaut du 04/12/2026).
+        if (draggedItem.parentElement !== targetContainer) {
+            const afterElement = getDragAfterElement(targetContainer, e.clientY);
+            if (afterElement == null) targetContainer.appendChild(draggedItem);
+            else targetContainer.insertBefore(draggedItem, afterElement);
+        }
+        dragCommitted = true;
 
         const isUnassignedZone = targetContainer.id === 'unassigned_members_container';
 
@@ -411,7 +505,9 @@ function handleDrop(e: DragEvent): void {
         // CONFORMITÉ: Sauvegarde après le changement de conteneur/statut
         persistAfterDrag();
     } else if (draggedItem && draggedItem.classList.contains('image-preview-item')) {
-        // Pour les photos, le DOM est déjà mis à jour par dragOver
+        // Pour les photos, le DOM est déjà mis à jour par dragOver ; on
+        // confirme seulement le déplacement (un abandon sera restauré).
+        dragCommitted = true;
         persistAfterDrag();
     }
 }
@@ -435,6 +531,7 @@ async function handleDeleteDrop(e: DragEvent): Promise<void> {
         });
 
         if (confirmation) {
+            dragCommitted = true;
             const memberId = draggedItem.id;
             draggedItem.remove();
 
@@ -474,6 +571,9 @@ export function wireDraggableMember(btn: HTMLElement): void {
     btn.addEventListener('touchstart', handleTouchStart, { passive: false });
     btn.addEventListener('touchmove', handleTouchMove, { passive: false });
     btn.addEventListener('touchend', handleTouchEnd);
+    // Un scroll natif annule le geste : nettoyer le clone et l'état, sinon le
+    // prochain touchend hériterait d'un drag fantôme.
+    btn.addEventListener('touchcancel', resetTouchDrag);
 }
 
 // drag.js:294-334
@@ -493,6 +593,16 @@ function initializeDragDropListeners(): void {
     // drag.js:308-327 — NE FAIT PAS PARTIE du motif à 4 listeners : reste tel quel.
     const timeEventsEl = document.getElementById('time_events_container');
     if (timeEventsEl) {
+        // Un drop (même hors du conteneur de temps) doit committer le
+        // déplacement ; sans cela le `dragend` restaurerait l'ordre d'origine.
+        timeEventsEl.addEventListener('drop', (e) => {
+            const draggedItem = document.querySelector('.dragging');
+            if (draggedItem && draggedItem.classList.contains('time-item')) {
+                e.preventDefault();
+                dragCommitted = true;
+                persistAfterDrag();
+            }
+        });
         timeEventsEl.addEventListener('dragover', (e) => {
             e.preventDefault();
             const draggedItem = document.querySelector('.dragging');
@@ -506,6 +616,7 @@ function initializeDragDropListeners(): void {
                 } else {
                     targetContainer.insertBefore(draggedItem, afterElement);
                 }
+                targetContainer.classList.add('drop-target');
                 persistAfterDrag();
             }
         });
@@ -544,6 +655,14 @@ function initDocumentDragTransfer(): void {
             return;
         }
 
+        // Mémorise la position d'origine des éléments « commitables » : un
+        // glisser abandonné (lâché hors zone) doit revenir en place. Les chips
+        // d'ordre (colonne/pénétration/rame) gardent leur logique propre.
+        dragOrigin = target.matches(COMMITTED_DRAG_SELECTOR) && target.parentElement
+            ? { item: target, parent: target.parentElement, next: target.nextSibling }
+            : null;
+        dragCommitted = false;
+
         (e.dataTransfer as DataTransfer).setData('text/plain', target.id);
         setTimeout(() => target.classList.add('dragging'), 0);
     });
@@ -552,7 +671,15 @@ function initDocumentDragTransfer(): void {
         const eventTarget = e.target as HTMLElement;
         const draggedItem = eventTarget.closest<HTMLElement>('.draggable');
         if (draggedItem) {
+            // Abandon : aucune cible n'a reçu le drop -> retour à la position
+            // d'origine, puis persistance de l'état inchangé.
+            if (dragOrigin && dragOrigin.item === draggedItem && !dragCommitted && dragOrigin.parent.isConnected) {
+                dragOrigin.parent.insertBefore(draggedItem, dragOrigin.next);
+            }
+            clearDropHighlights();
             draggedItem.classList.remove('dragging');
+            dragOrigin = null;
+            dragCommitted = false;
             persistAfterDrag();
         }
     });
