@@ -652,11 +652,16 @@ describe('buildOiDocDefinition — ordre des photos', () => {
         expect(JSON.stringify(content[page])).toContain('PHOTOS 1-2/2');
     });
 
-    it('paysage et portrait côte à côte : le paysage descend pour s’aligner sur le milieu du portrait', () => {
+    it('paysage et portrait côte à côte : MÊME hauteur, alignés en haut (capture Nico du 04/12/2026)', () => {
         const content = buildOiDocDefinition(collect({ missions_psig: 'X.', dynamic_photos: baptPhotos('b1', 'b2') }, { b1: jpeg(4000, 3000), b2: jpeg(3000, 4000) }), { format: 'a4' }).content as Content[];
-        const page = content.find((pg) => JSON.stringify(pg).includes('"image":"b1"')) as { stack: [unknown, { columns: { margin: number[] }[] }] };
+        const pageIdx = content.findIndex((pg) => JSON.stringify(pg).includes('"image":"b1"'));
+        const page = content[pageIdx] as { stack: [unknown, { columns: { margin: number[] }[] }] };
         const [land, port] = page.stack[1].columns;
-        expect(land!.margin[1]).toBeGreaterThan(port!.margin[1]!);
+        expect(land!.margin[1]).toBe(0);
+        expect(port!.margin[1]).toBe(0);
+        const imgs = imagesOf(page);
+        expect(imgs.map((i) => i.image)).toEqual(['b1', 'b2']);
+        expect(imgs[0]!.fit[1]).toBeCloseTo(imgs[1]!.fit[1], 5);
     });
 
     it('ancien OI à 3 photos de baptême : toutes imprimées, deux par page, avant l’Exécution', () => {
@@ -1023,15 +1028,13 @@ describe("buildOiDocDefinition — fiche adversaire, page dédiée « Modes d'ac
         };
     }
 
-    it('un adversaire avec 2 MA produit une page « MODES D\'ACTION — DUPONT » avec les 2 cartes MA1/MA2, juste après la fiche', () => {
+    it('un adversaire avec 2 MA COURTS : les cartes MA1/MA2 sont DANS la fiche, aucune page dédiée (capture Nico du 04/12/2026)', () => {
         const json = JSON.stringify(
             buildOiDocDefinition(collect(advFormDataWithMa(['Fuite par le toit', 'Prise d\'otage'])), { format: 'a4' }),
         );
 
-        const ficheIdx = json.indexOf('2.1 FICHE ADVERSAIRE : DUPONT');
-        const maPageIdx = json.indexOf("MODES D'ACTION — DUPONT");
-        expect(ficheIdx).toBeGreaterThanOrEqual(0);
-        expect(maPageIdx).toBeGreaterThan(ficheIdx);
+        expect(json).toContain('2.1 FICHE ADVERSAIRE : DUPONT');
+        expect(json).not.toContain("MODES D'ACTION — DUPONT");
         expect(json).toContain('"text":"MA1"');
         expect(json).toContain('"text":"MA2"');
         expect(json).toContain('Fuite par le toit');
@@ -1051,12 +1054,13 @@ describe("buildOiDocDefinition — fiche adversaire, page dédiée « Modes d'ac
         expect(blank).not.toContain("MODES D'ACTION");
     });
 
-    it('un MA unique court : UNE SEULE page, palier de police 11 (nominal), aucun « (SUITE) »', () => {
+    it('un MA unique court : rendu DANS la fiche (aucune page dédiée), palier nominal, aucun « (SUITE) »', () => {
         const json = JSON.stringify(buildOiDocDefinition(collect(advFormDataWithMa(['Fuite par le toit'])), { format: 'a4' }));
         expect(json).toContain('"text":"MA1"');
         expect(json).toContain('Fuite par le toit');
         expect(json).not.toContain('(SUITE)');
-        expect((json.match(/MODES D'ACTION — DUPONT/g) ?? []).length).toBe(1);
+        expect(json).not.toContain("MODES D'ACTION — DUPONT");
+        expect(json).toContain('"fontSize":11');
     });
 
     it("RÉGRESSION — 10 MA : jamais de refus, empaquetés sur des pages à titre distinct (jamais « (SUITE) », garde C1) autonomes, AUCUN texte perdu (A4 et 16:9)", () => {
@@ -1159,8 +1163,9 @@ describe('buildOiDocDefinition — Ordre de Pénétration : même pastille inlin
         const json = JSON.stringify(buildOiDocDefinition(collect(formData), { format: 'a4' }));
 
         const pillShape =
-            `{"text":[{"text":"1 ","bold":true,"color":"${PDF_LIGHT.accent}"},{"text":"A1"}],` +
-            `"borderColor":["${PDF_LIGHT.accent}","${PDF_LIGHT.accent}","${PDF_LIGHT.accent}","${PDF_LIGHT.accent}"],"alignment":"center"}`;
+            `{"text":[{"text":"1 ","bold":true,"color":"${PDF_LIGHT.accent}"},{"text":"A1","bold":true}],` +
+            `"alignment":"center","border":[true,true,true,true],` +
+            `"borderColor":["${PDF_LIGHT.accent}","${PDF_LIGHT.accent}","${PDF_LIGHT.accent}","${PDF_LIGHT.accent}"]}`;
         const occurrences = json.split(pillShape).length - 1;
         expect(occurrences).toBe(3);
     });
@@ -2471,9 +2476,13 @@ describe('buildOiDocDefinition — sections retirées et titres personnalisés',
 
     it('rien de retiré : toutes les cartes sont là (témoin)', () => {
         const json = render(base([]));
-        for (const t of ['Ordre Rame VL', 'Colonne Progression', 'Ordre de Pénétration', 'Chronologie Prévisionnelle', "Hypothèses d'ensemble", 'CAT Générales', 'UDA', 'Liaison']) {
+        for (const t of ['Ordre Rame VL', 'Colonne Progression', 'Ordre de Pénétration', "Hypothèses d'ensemble", 'CAT Générales', 'UDA', 'Liaison']) {
             expect(json).toContain(`"text":"${t}"`);
         }
+        // Chronologie (capture Nico du 04/12/2026) : plus de carte englobante,
+        // seul le tableau de temps demeure — un seul niveau.
+        expect(json).not.toContain('Chronologie Prévisionnelle');
+        expect(json).toContain('"text":"Heure"');
     });
 
     it('milieu ouvert : sans colonne ni pénétration, la place du chef reste', () => {
@@ -2498,9 +2507,11 @@ describe('buildOiDocDefinition — sections retirées et titres personnalisés',
         expect(json).toContain('"text":"Ordre des VL"');
     });
 
-    it('Chronologie retirée, Hypothèses gardées', () => {
+    it('Chronologie retirée, Hypothèses gardées (tableau de temps absent, titres de section retirés)', () => {
         const json = render(base(['chronologie']));
         expect(json).not.toContain('Chronologie Prévisionnelle');
+        expect(json).not.toContain('"text":"Heure"');
+        expect(json).not.toContain('"text":"06:00"');
         expect(json).toContain("Hypothèses d'ensemble");
     });
 

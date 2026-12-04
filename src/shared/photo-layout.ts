@@ -165,6 +165,43 @@ export function layoutSplitPage(photos: readonly GalleryPhoto[], box: GalleryBox
         const rows = shown.length / cols;
         const cellWidth = (box.width - (cols - 1) * gap) / cols;
         const cellHeight = Math.max(0, (box.height - (rows - 1) * gap) / rows - caption);
+        // DEUX photos côte à côte (capture Nico du 04/12/2026) : MÊME hauteur
+        // dessinée et alignement EN HAUT. L'ancien calcul dimensionnait chaque
+        // image isolément puis la centrait verticalement dans sa rangée : une
+        // capture carto moins définie que le PNG importé apparaissait plus
+        // petite et 20 pt plus bas, avec un vide en haut de page.
+        //
+        // Hauteur COMMUNE maximale sous trois contraintes : la place de la
+        // rangée, la largeur de la cellule (aucun débordement) et le plafond
+        // de définition de CHAQUE image (150 ppi : la moins définie borne la
+        // paire). La largeur de chaque image suit son ratio — contain, jamais
+        // de déformation.
+        if (cols === 2 && shown.length === 2) {
+            const aspects = shown.map(aspect);
+            const capHeights = shown.map((p, i) => {
+                const maxWidthPt = Number.isFinite(p.widthPx) && p.widthPx > 0 ? (p.widthPx / ppi) * 72 : Number.POSITIVE_INFINITY;
+                return maxWidthPt / (aspects[i] as number);
+            });
+            const commonHeight = Math.max(0, Math.min(cellHeight, cellWidth / Math.max(...aspects), ...capHeights));
+            return shown.map((p, k) => {
+                const r = aspects[k] as number;
+                const width = commonHeight * r;
+                // « Basse définition » = SA résolution ne lui permet pas de
+                // remplir au moins la moitié de la place qu'elle occuperait
+                // seule — pas la conséquence du plafond de sa voisine.
+                const ownFitWidthPt = Math.min(cellWidth, cellHeight * r);
+                const maxWidthPt = Number.isFinite(p.widthPx) && p.widthPx > 0 ? (p.widthPx / ppi) * 72 : Number.POSITIVE_INFINITY;
+                return {
+                    id: p.id,
+                    x: (k % cols) * (cellWidth + gap) + (cellWidth - width) / 2,
+                    y: 0,
+                    width,
+                    height: commonHeight,
+                    captionY: commonHeight + CAPTION_GAP,
+                    lowRes: maxWidthPt < LOW_RES_FILL * ownFitWidthPt,
+                };
+            });
+        }
         const sizes = shown.map((p) => {
             const r = aspect(p);
             const { width, lowRes } = sized(p, Math.min(cellWidth, cellHeight * r), ppi);

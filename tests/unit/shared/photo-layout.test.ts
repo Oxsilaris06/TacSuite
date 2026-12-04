@@ -140,12 +140,47 @@ describe('layoutSplitPage', () => {
         expect(area(page[0]!)).toBeGreaterThan(sideBySide);
     });
 
-    it('centrées dans la hauteur : un panorama seul au milieu de la page, deux formes différentes alignées sur leur milieu', () => {
+    it('un panorama seul reste centré dans la hauteur disponible', () => {
         const [pano] = layoutSplitPage([photo('a', 8000, 2000)], A4_PAYSAGE, { captionHeight: 14 });
         expect(pano!.y).toBeCloseTo((A4_PAYSAGE.height - pano!.height - 14) / 2, 5);
-        const [land, port] = layoutSplitPage([photo('a', 4000, 3000), photo('b', 3000, 4000)], A4_PAYSAGE);
-        expect(land!.y + land!.height / 2).toBeCloseTo(port!.y + port!.height / 2, 5);
-        expect(land!.y).toBeGreaterThan(port!.y);
+    });
+
+    it('deux photos côte à côte : MÊME hauteur, alignées en haut, légendes sur la même ligne (captures Nico)', () => {
+        // Le PNG importé (ratio 1,76) et la capture carto (ratio 1,64, un peu
+        // moins définie) avaient des hauteurs et des décalages verticaux
+        // différents : `layoutSplitPage` centrait chaque image dans sa rangée.
+        const png = photo('png', 3520, 2000); // 1,76
+        const capture = photo('carto', 1450, 884); // 1,64
+        const [a, b] = layoutSplitPage([png, capture], A4_PAYSAGE, { captionHeight: 50 }) as [GallerySlot, GallerySlot];
+        expect(a.y).toBeCloseTo(0, 5);
+        expect(b.y).toBeCloseTo(0, 5);
+        expect(a.height).toBeCloseTo(b.height, 5);
+        expect(a.captionY).toBeCloseTo(b.captionY, 5);
+        expect(a.width / a.height).toBeCloseTo(3520 / 2000, 5);
+        expect(b.width / b.height).toBeCloseTo(1450 / 884, 5);
+        for (const s of [a, b]) {
+            expect(s.y).toBeGreaterThanOrEqual(0);
+            expect(s.captionY + 12).toBeLessThanOrEqual(A4_PAYSAGE.height + 0.01);
+        }
+    });
+
+    it('la photo la moins définie borne la hauteur COMMUNE (aucun agrandissement au-delà de 150 ppi)', () => {
+        const high = photo('high', 8000, 5000);
+        const low = photo('low', 600, 400); // 600 px -> 288 pt de large max à 150 ppi
+        const [a, b] = layoutSplitPage([high, low], A4_PAYSAGE, { captionHeight: 50 }) as [GallerySlot, GallerySlot];
+        expect(a.height).toBeCloseTo(b.height, 5);
+        expect(b.width).toBeCloseTo((600 / 150) * 72, 5);
+        expect(b.lowRes).toBe(false);
+    });
+
+    it('surface maximale : la hauteur commune remplit la cellule quand la définition le permet', () => {
+        const [a, b] = layoutSplitPage([photo('a', 4000, 3000), photo('b', 4000, 2800)], A4_PAYSAGE, { captionHeight: 50 }) as [GallerySlot, GallerySlot];
+        const cellWidth = (A4_PAYSAGE.width - 12) / 2;
+        const cellHeight = A4_PAYSAGE.height - 50;
+        const expectedH = Math.min(cellHeight, cellWidth / (4000 / 2800));
+        expect(a.height).toBeCloseTo(expectedH, 5);
+        expect(b.height).toBeCloseTo(expectedH, 5);
+        expect(b.width).toBeCloseTo(cellWidth, 5);
     });
 
     it('légende plus haute qu’une demi-page : jamais de taille négative, les deux côte à côte', () => {

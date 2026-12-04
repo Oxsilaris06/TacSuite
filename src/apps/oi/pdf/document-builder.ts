@@ -54,7 +54,10 @@ import {
     kvTable,
     labelValue,
     LAYOUT_BORDERED,
-    LAYOUT_NONE,
+    orderGrid,
+    ORDER_GRID_CELL_HPAD_PT,
+    ORDER_GRID_GAP_PT,
+    ORDER_GRID_PER_ROW,
     pillRow,
     isPlanPhotoId,
     registerPdfEditAnchor,
@@ -458,19 +461,28 @@ function extraTitleLinesPt(text: string, fontPx: number, widthPt: number): numbe
 }
 
 /**
- * Hauteur (pt) d'une grille de pilules (`pillRow`/`pillGrid`, blocks.ts) au
- * palier `fontPx` — `pillGrid` empile un nombre FIXE de 4 pilules par
- * rangée, INDÉPENDANT de la largeur de colonne (chaque rangée = une ligne de
- * table `LAYOUT_PILL`, paddings verticaux 2+2 pt, cf. sa JSDoc `blocks.ts`) :
- * coût = nombre de rangées × (avance de ligne + paddings). `itemCount === 0`
- * : une seule ligne de secours (`{ text: '-' }`). Réutilisé par
- * `buildArticulationOverview` (anomalie D).
+ * Hauteur (pt) de la grille d'ordres `orderGrid` (blocks.ts) au palier
+ * `fontPx`, sur une largeur de table `gridWidthPt` — MESURE RÉELLE des
+ * rangées : chaque rangée vaut la ligne la plus haute de ses 4 cases (texte
+ * replié dans la case, `estimateCharsPerLine`), plus les paddings verticaux
+ * (2+2 pt) et le filet de 1 pt. Une estimation « une ligne par item »
+ * sous-évaluait les libellés longs et laissait la grille déborder en bas.
+ * `itemCount === 0` : une seule ligne de repli (`{ text: '-' }`).
  */
-function pillGridPt(itemCount: number, fontPx: number): number {
-    if (itemCount === 0) {
+function orderGridPt(items: readonly string[], fontPx: number, gridWidthPt: number): number {
+    if (items.length === 0) {
         return effracLinePt(fontPx);
     }
-    return Math.ceil(itemCount / 4) * (effracLinePt(fontPx) + 4);
+    const cellWidthPt = (gridWidthPt - (ORDER_GRID_PER_ROW - 1) * ORDER_GRID_GAP_PT) / ORDER_GRID_PER_ROW;
+    const textWidthPt = Math.max(1, cellWidthPt - 2 * ORDER_GRID_CELL_HPAD_PT);
+    const cpl = estimateCharsPerLine(fontPx, textWidthPt);
+    let total = 0;
+    for (let i = 0; i < items.length; i += ORDER_GRID_PER_ROW) {
+        const row = items.slice(i, i + ORDER_GRID_PER_ROW);
+        const lines = Math.max(...row.map((item, j) => estimateWrappedLines(`${i + j + 1} ${item}`, cpl)), 1);
+        total += lines * effracLinePt(fontPx) + 4 + 1;
+    }
+    return total;
 }
 
 /**
@@ -618,10 +630,13 @@ function cellGroupBox(cellName: string, trigrammes: string[], p: OiPdfPalette): 
 }
 
 /**
- * Ligne « hypothèse d'ensemble » (§3.2 ligne 5) — liseré gauche 4pt (au lieu
- * des 6pt figés de `blocks.accentCard`, d'où une construction locale),
- * libellé `H<i> :` en `p.danger` gras (port du libellé spec, distinct de la
- * couleur `textMuted` de `pdf-engine-v2.ts:1023` — la SPEC prime).
+ * Ligne « hypothèse d'ensemble » — liste à puces (capture Nico du
+ * 04/12/2026), MÊME rendu que la « Conduite à tenir générale » : la puce est
+ * le seul marqueur de liste, le texte se replie naturellement, et les lignes
+ * sont réunies dans la MÊME carte à liseré (`accentCard`,
+ * `executionBodyContent`). L'ancienne pastille par hypothèse (table 4pt +
+ * fond `cardAlt`) est supprimée : quatre liserés empilés faisaient un second
+ * niveau de cadre.
  */
 function hypothesisLine(index: number, text: string, p: OiPdfPalette, anchors: OiPdfEditAnchor[]): Content {
     // Édition en place : `formData.hypotheses` est une liste À PLAT sans
@@ -631,26 +646,14 @@ function hypothesisLine(index: number, text: string, p: OiPdfPalette, anchors: O
     // `formulaires.ts:778`).
     registerPdfEditAnchor(anchors, indexedFieldAnchor('#hypotheses_container .hypothese-input', index), text);
     return {
-        table: {
-            widths: [4, '*'],
-            body: [
-                [
-                    { text: '', fillColor: p.accent },
-                    {
-                        text: [
-                            { text: `H${index + 1} : `, bold: true, color: p.danger },
-                            // Blindage BLIND.A #2 (`text-utils.ts`) : `formData.hypotheses`
-                            // est du texte libre non typé, non couvert par `str()` ici.
-                            { text: breakLongTokens(text) },
-                        ],
-                        fillColor: p.cardAlt,
-                        margin: [6, 4, 4, 4],
-                    },
-                ],
-            ],
-        },
-        layout: LAYOUT_NONE,
-        margin: [0, 0, 0, 4],
+        text: [
+            { text: '• ', bold: true, color: p.accent },
+            // Blindage BLIND.A #2 (`text-utils.ts`) : `formData.hypotheses`
+            // est du texte libre non typé, non couvert par `str()` ici.
+            { text: breakLongTokens(text) },
+        ],
+        margin: [0, index === 0 ? 0 : 2, 0, 0],
+        preserveLeadingSpaces: true,
     };
 }
 
@@ -933,7 +936,7 @@ function adversaryFicheModel(adv: OiAdversary, index: number, hasPhoto: boolean,
     // `portraitHPt` (hauteur RÉELLE du cadre photo passé à `figure()`, même
     // valeur au coût et au rendu). Colonnes GAUCHE/DROITE en PARALLÈLE
     // (`columns` pdfmake) : le coût total suit la plus haute des deux.
-    const costPt = (fontPx: number, portraitHPt: number): number => {
+    const columnsPt = (fontPx: number, portraitHPt: number): { leftPt: number; rightPt: number } => {
         const photoPt = hasPhoto ? portraitHPt + 6 : 0;
         const identityRowsPt = identityRows.reduce((sum, [label, value]) => sum + identityRowPt(label, value, fontPx, columnWidthPt), 0);
         const identityCardPt = cardWithTitlePt(identityRowsPt);
@@ -944,7 +947,10 @@ function adversaryFicheModel(adv: OiAdversary, index: number, hasPhoto: boolean,
         const mobilePt = hasMobilite ? cardWithTitlePt(textLinePt(`Véhicules : ${vehiculesValue} Attitude : ${attitudeValue}`, fontPx, columnWidthPt)) : 0;
         const atcdCardPt = cardWithTitlePt(adversaryAtcdListPt(atcdItems, hasAtcdBoundary, atcdText, fontPx, columnWidthPt));
         const rightPt = (localPt > 0 ? localPt + 6 : 0) + (mobilePt > 0 ? mobilePt + 6 : 0) + atcdCardPt;
-
+        return { leftPt, rightPt };
+    };
+    const costPt = (fontPx: number, portraitHPt: number): number => {
+        const { leftPt, rightPt } = columnsPt(fontPx, portraitHPt);
         // `advTitle` (nom d'adversaire) : texte utilisateur non borné, cf.
         // JSDoc `extraTitleLinesPt` — mesuré au MÊME palier `fontPx` que le
         // reste de la fiche (le bandeau hérite de `fontSize: fontPx` posé
@@ -959,10 +965,65 @@ function adversaryFicheModel(adv: OiAdversary, index: number, hasPhoto: boolean,
     const availablePt = geo.contentHeightPt - EFFRAC_FITS_SAFETY_PT;
     /** Marge au plus petit palier (police plancher, plus petite photo) : < 0 = refus. */
     const marginLines = (): number => marginLinesAtFloor(availablePt, costPt(FIT_FONT_FLOOR, portraitStepsPt[portraitStepsPt.length - 1] as number));
+
+    // Modes d'action COURTS (capture Nico du 04/12/2026) : la zone en bas à
+    // droite de la fiche est le VIDE laissé par la colonne droite sous la
+    // colonne gauche. `maZonePt` la mesure en points (colonne gauche −
+    // colonne droite), `maNeededPt` mesure la pile de cartes MA dans la
+    // colonne droite — le seuil est CE rapport, jamais un nombre de
+    // caractères. `maList` peut être vide (fiche enregistrée avant le champ).
+    const maList = (adv.ma_list ?? []).filter((ma) => ma.trim() !== '');
+    const maNeededPt = (fontPx: number): number => {
+        if (maList.length === 0) return 0;
+        const cardsPt = maList.reduce((sum, ma) => sum + cardWithTitlePt(textLinePt(str(ma), fontPx, columnWidthPt)), 0);
+        // Gouttière de 6 pt sous l'ATCD, puis entre deux cartes MA.
+        return 6 + cardsPt + 6 * (maList.length - 1);
+    };
+    const maZonePt = (fontPx: number, portraitHPt: number): number => {
+        const { leftPt, rightPt } = columnsPt(fontPx, portraitHPt);
+        return leftPt - rightPt;
+    };
     return {
         nom, meList, advTitle, armesConnues, atcdText, atcdItems, hasAtcdBoundary, identityRows,
         domicileValue, volumeEspritValue, vehiculesValue, attitudeValue, columnWidthPt,
-        costPt, portraitStepsPt, availablePt, marginLines,
+        costPt, columnsPt, portraitStepsPt, availablePt, marginLines,
+        maList, maNeededPt, maZonePt,
+    };
+}
+
+/**
+ * Résout le palier de la fiche adversaire (police puis hauteur de photo) et
+ * décide le placement des MA COURTS. UN SEUL résolveur pour le rendu de la
+ * fiche et pour `adversaryFicheMaPlacement` : le seuil affiché est
+ * exactement celui appliqué au document.
+ */
+function resolveAdversaryFiche(model: ReturnType<typeof adversaryFicheModel>) {
+    let resolvedFontPx: number | undefined;
+    let resolvedPortraitHPt = model.portraitStepsPt[model.portraitStepsPt.length - 1] as number;
+    let worstCost = 0;
+    for (const fontPx of FIT_FONT_STEPS) {
+        for (const portraitHPt of model.portraitStepsPt) {
+            const cost = model.costPt(fontPx, portraitHPt);
+            worstCost = cost;
+            if (cost <= model.availablePt) {
+                resolvedFontPx = fontPx;
+                resolvedPortraitHPt = portraitHPt;
+                break;
+            }
+        }
+        if (resolvedFontPx !== undefined) break;
+    }
+    const fontPx = resolvedFontPx ?? FIT_FONT_FLOOR;
+    const zonePt = model.maZonePt(fontPx, resolvedPortraitHPt);
+    const neededPt = model.maNeededPt(fontPx);
+    return {
+        fontPx,
+        portraitHPt: resolvedPortraitHPt,
+        overflow: resolvedFontPx === undefined,
+        worstCost,
+        zonePt,
+        neededPt,
+        maInline: model.maList.length > 0 && zonePt > 0 && neededPt <= zonePt,
     };
 }
 
@@ -975,7 +1036,30 @@ export function adversaryFicheMarginLines(adv: OiAdversary, opts: { hasPhoto: bo
     return adversaryFicheModel(adv, opts.index ?? 1, opts.hasPhoto, pageGeometry(opts.format), opts.format === '16:9').marginLines();
 }
 
-function buildAdversaryFiche(ctx: BuildCtx, adv: OiAdversary, index: number): Content {
+/**
+ * Placement MESURÉ des modes d'action de la fiche : `zonePt` est la hauteur
+ * (pt) réellement libre en bas de la colonne droite (colonne gauche −
+ * colonne droite, au palier et à la hauteur de photo retenus par le
+ * solveur), `neededPt` la hauteur de leur pile de cartes au même palier.
+ * `inline` est vrai seulement si la pile entière tient dans la zone —
+ * jamais un seuil en caractères. Exporté pour le test aux deux bords.
+ */
+export function adversaryFicheMaPlacement(
+    adv: OiAdversary,
+    opts: { hasPhoto: boolean; format: OiPdfFormat; index?: number },
+): { inline: boolean; zonePt: number; neededPt: number; fontPx: number; portraitHPt: number } {
+    const model = adversaryFicheModel(adv, opts.index ?? 1, opts.hasPhoto, pageGeometry(opts.format), opts.format === '16:9');
+    const resolved = resolveAdversaryFiche(model);
+    return {
+        inline: resolved.maInline,
+        zonePt: resolved.zonePt,
+        neededPt: resolved.neededPt,
+        fontPx: resolved.fontPx,
+        portraitHPt: resolved.portraitHPt,
+    };
+}
+
+function buildAdversaryFiche(ctx: BuildCtx, adv: OiAdversary, index: number): { node: Content; maInline: boolean } {
     const { photosBase64, dynamicPhotos, p, geo, is169 } = ctx;
     const mainPhotoId = dynamicPhotos[`photo_main_${adv.id}`]?.[0]?.id;
     const mainPhotoSrc = mainPhotoId ? photosBase64[mainPhotoId] : undefined;
@@ -1051,23 +1135,11 @@ function buildAdversaryFiche(ctx: BuildCtx, adv: OiAdversary, index: number): Co
 
     // Solveur : chaque palier de police PUIS, à défaut, la photo réduite
     // jusqu'à `ADV_PHOTO_H_FLOOR_PT` avant de redescendre encore la police.
-    const { costPt: computeCostPt, portraitStepsPt: portraitHStepsPt, availablePt } = model;
-    let resolvedFontPx: number | undefined;
-    let resolvedPortraitHPt = portraitHStepsPt[portraitHStepsPt.length - 1] as number;
-    let worstCost = 0;
-    outer: for (const fontPx of FIT_FONT_STEPS) {
-        for (const portraitHPt of portraitHStepsPt) {
-            const cost = computeCostPt(fontPx, portraitHPt);
-            worstCost = cost;
-            if (cost <= availablePt) {
-                resolvedFontPx = fontPx;
-                resolvedPortraitHPt = portraitHPt;
-                break outer;
-            }
-        }
-    }
-    if (resolvedFontPx === undefined) {
-        const excessRatio = availablePt > 0 ? worstCost / availablePt - 1 : Number.POSITIVE_INFINITY;
+    // MÊME résolveur que `adversaryFicheMaPlacement` (seuil des MA mesuré).
+    const resolved = resolveAdversaryFiche(model);
+    const { fontPx, portraitHPt, maInline } = resolved;
+    if (resolved.overflow) {
+        const excessRatio = model.availablePt > 0 ? resolved.worstCost / model.availablePt - 1 : Number.POSITIVE_INFINITY;
         ctx.fitErrors.push({
             section: `Fiche Adversaire ${index} : ${nom}`,
             details: 'réduisez les ATCD ou les autres textes de la fiche',
@@ -1076,8 +1148,6 @@ function buildAdversaryFiche(ctx: BuildCtx, adv: OiAdversary, index: number): Co
             field: atcdRef,
         });
     }
-    const fontPx = resolvedFontPx ?? FIT_FONT_FLOOR;
-    const portraitHPt = resolvedPortraitHPt;
 
     // Rendu de la liste ATCD dense (1 ou 2 sous-colonnes selon le volume,
     // MÊME répartition `splitRoundRobin` que le coût ci-dessus).
@@ -1105,15 +1175,40 @@ function buildAdversaryFiche(ctx: BuildCtx, adv: OiAdversary, index: number): Co
         ...(mobiliteCard !== null ? [mobiliteCard, { text: '', margin: [0, 6, 0, 0] } as Content] : []),
         atcdCard,
     ];
+    // MA COURTS : rendus dans la zone libre en bas de la colonne droite
+    // (mesurée par `resolveAdversaryFiche`). Aucune page « MODES D'ACTION »
+    // n'est alors émise (`buildAdversaryPages`).
+    if (maInline) {
+        rightColumn.push({ text: '', margin: [0, 6, 0, 0] } as Content);
+        model.maList.forEach((_, i) => {
+            if (i > 0) rightColumn.push({ text: '', margin: [0, 6, 0, 0] } as Content);
+            rightColumn.push(maCardContent(adv, model.maList, i, p, ctx.anchors));
+        });
+    }
 
     // Correctif revue (2026-08-10, point 2) : le titre reste COLLÉ à sa règle
     // (jamais de marge de tête artificielle) — le contenu démarre juste
     // dessous, l'espace résiduel éventuel (fiche peu renseignée) reste
     // naturellement en PIED de page, jamais un vide béant sous le titre.
     return {
-        stack: [ficheAdversaireTitleBar(advTitle, p), grid2(leftColumn, rightColumn, mm(6))],
-        fontSize: fontPx,
+        node: {
+            stack: [ficheAdversaireTitleBar(advTitle, p), grid2(leftColumn, rightColumn, mm(6))],
+            fontSize: fontPx,
+        },
+        maInline,
     };
+}
+
+/**
+ * Carte d'UN mode d'action (`MA1`, `MA2`…) — partagée par la fiche (MA
+ * courts, dans la zone bas-droite) et la page « MODES D'ACTION » dédiée. Un
+ * seul point d'enregistrement de l'ancrage d'édition : la branche qui rend
+ * la carte l'enregistre, l'autre ne la construit jamais.
+ */
+function maCardContent(adv: OiAdversary, maList: readonly string[], i: number, p: OiPdfPalette, anchors: OiPdfEditAnchor[]): Content {
+    const value = str(maList[i] as string);
+    registerPdfEditAnchor(anchors, advIndexedFieldAnchor(adv.id, '.ma-container .ma-input:not(:placeholder-shown)', i), value);
+    return card([h3(`MA${i + 1}`, p), { text: value, preserveLeadingSpaces: true }], p, { unbreakable: false });
 }
 
 /**
@@ -1268,11 +1363,7 @@ function buildAdversaryModesActionPage(ctx: BuildCtx, adv: OiAdversary, nom: str
     // `packCardsByBudget`, cas limite) mais chaque `i` n'est couvert que par
     // UN SEUL appel (groupes disjoints) — aucun double enregistrement.
     const renderCards = (indices: number[]): Content[] => {
-        const cards = indices.map((i) => {
-            const value = str(maList[i] as string);
-            registerPdfEditAnchor(ctx.anchors, advIndexedFieldAnchor(adv.id, '.ma-container .ma-input:not(:placeholder-shown)', i), value);
-            return card([h3(`MA${i + 1}`, p), { text: value, preserveLeadingSpaces: true }], p, { unbreakable: false });
-        });
+        const cards = indices.map((i) => maCardContent(adv, maList, i, p, ctx.anchors));
         return cards.flatMap((c, i) => (i === 0 ? [c] : [{ text: '', margin: [0, STACKED_CARD_GAP_PT, 0, 0] } as Content, c]));
     };
 
@@ -1327,9 +1418,12 @@ function buildAdversaryPages(ctx: BuildCtx): Content[] {
     const adversaries = formData.adversaries ?? [];
     const acc: Content[] = [];
     adversaries.forEach((adv, idx) => {
-        pushPage(acc, buildAdversaryFiche(ctx, adv, idx + 1));
+        const fiche = buildAdversaryFiche(ctx, adv, idx + 1);
+        pushPage(acc, fiche.node);
         const nom = strOr(adv.nom_adversaire, 'Inconnu');
-        const maPage = buildAdversaryModesActionPage(ctx, adv, nom);
+        // MA courts déjà rendus DANS la fiche : aucune page dédiée (capture
+        // Nico du 04/12/2026). MA longs : page dédiée inchangée.
+        const maPage = fiche.maInline ? null : buildAdversaryModesActionPage(ctx, adv, nom);
         if (maPage !== null) {
             pushPage(acc, maPage);
         }
@@ -1585,27 +1679,30 @@ function executionBodyContent(ctx: BuildCtx, fontPx: number): Content[] {
 
     const events = formData.time_events ?? [];
     registerChronoAnchors(ctx, events);
-    // Blindage BLIND.A : `time_events` (chronologie) est une liste non bornée
-    // — filet `unbreakable:false` (audit « tout unbreakable a un filet »).
-    const chronoCard = card([h3(pdfSectionTitle(formData, 'chronologie'), p), chronoTableFor(events, p)], p, { unbreakable: false });
+    // Chronologie (capture Nico du 04/12/2026) : le contenu est DÉJÀ un
+    // tableau de temps (en-tête « Heure / Événement »). Le cadre/carte
+    // englobant « Chronologie Prévisionnelle » ajoutait un second niveau
+    // redondant : le tableau est rendu NU. `unbreakable:false` reste porté
+    // par la page (aucune coupure demandée à pdfmake ici).
+    const chronoTable = chronoTableFor(events, p);
 
     const hypotheses = formData.hypotheses ?? [];
     const hypBody: Content[] =
         hypotheses.length > 0 ? hypotheses.map((h, i) => hypothesisLine(i, h, p, ctx.anchors)) : [{ text: '-', color: p.muted }];
-    // Blindage BLIND.A : `formData.hypotheses` (liste libre, MÊME classe de
-    // risque que la conduite à tenir ZMSPCP/MOICP, matrice-rupture.md §2/§3)
-    // — filet `unbreakable:false`.
-    const hypCard = card([h3(pdfSectionTitle(formData, 'hypotheses'), p), ...hypBody], p, { unbreakable: false });
+    // MÊME carte à liseré que la « Conduite à tenir générale » (CAT) : un seul
+    // niveau de cadre pour le titre et la liste à puces (blindage BLIND.A :
+    // `formData.hypotheses` est une liste libre, filet `unbreakable:false`).
+    const hypCard = accentCard(pdfSectionTitle(formData, 'hypotheses'), hypBody, p, 'accent', { unbreakable: false });
 
     // Section retirée (×, `sections.ts`) : sa carte n'est pas posée ; la carte
     // restante prend la pleine largeur. Le coût (`executionPagePt`) garde les
     // deux cartes : il surestime, direction sûre.
-    const cards = [
-        ...(isSectionRemoved(formData, 'chronologie') ? [] : [chronoCard]),
+    const cards: Content[] = [
+        ...(isSectionRemoved(formData, 'chronologie') ? [] : [chronoTable]),
         ...(isSectionRemoved(formData, 'hypotheses') ? [] : [hypCard]),
     ];
     const cardsRow: Content[] =
-        cards.length === 2 ? [grid2([chronoCard], [hypCard])] : cards.length === 1 ? [cards[0] as Content] : [];
+        cards.length === 2 ? [grid2([chronoTable], [hypCard])] : cards.length === 1 ? [cards[0] as Content] : [];
 
     return [
         grid2([dateExecutionField], [heureExecutionField]),
@@ -1649,7 +1746,9 @@ function executionPagePt(ctx: BuildCtx, fontPx: number): number {
         events.length > 0
             ? events.reduce((sum, e) => sum + chronoEventPt(e, fontPx, chronoEventColWidthPt), 0)
             : line + EFFRAC_ROW_VPAD_PT;
-    const chronoPt = cardWithTitlePt(line /* thead */ + chronoRowsPt);
+    // Tableau NU (capture Nico du 04/12/2026) : plus de carte englobante, donc
+    // pas de h3 (EFFRAC_H3_PT) ni de paddings de carte (EFFRAC_CARD_VPAD_PT).
+    const chronoPt = line /* thead */ + chronoRowsPt;
 
     // Hypothèses d'ensemble : chaque entrée peut s'enrouler sur plusieurs lignes (`H<i> : <texte>`).
     const hypotheses = formData.hypotheses ?? [];
@@ -1894,20 +1993,48 @@ function transportPhotos(dynamicPhotos: Record<string, OiPhotoMeta[]>): OiPhotoM
 }
 
 /* ==========================================================================
- * Section 7 — « 7. ARTICULATION & ORDRES DE MOUVEMENT » (pdf-engine-v2.ts:1042-1057).
+ * Section 7 — « <N>. ARTICULATION & ORDRES DE MOUVEMENT » (pdf-engine-v2.ts:1042-1057).
  * Toujours rendue (jamais omise dans la source).
  *
- * CORRECTIF ANOMALIE D (campagne de mesure 2026-08-18, directive Nico « une
- * page = un contenu, aucun débordement, jamais ; aucune page vide ») :
- * `rame_vl_order`/`colonne_progression_order`/`ordre_penetration_order`
- * rendus en `pillRow` dans des cartes `unbreakable:false` SANS AUCUNE
- * limite — mesuré : 40 éléments par liste ⇒ 1 page orpheline. Même mécanique
- * que `buildCatPage`/`buildEnvironnement` (`fitUsageToPage`,
- * `packCardsByBudget`) : les 3 cartes sont construites UNE SEULE FOIS
- * (l'ancrage `place_chef` y est enregistré) puis réutilisées TELLES QUELLES
- * par la disposition retenue — jamais reconstruites par palier (aucune
- * n'a de `fontSize` propre, héritent de celui posé sur le `stack` racine).
+ * CAPTURE NICO DU 04/12/2026 — la carte « Colonne Progression » était coupée
+ * à droite. Cause mesurée : les trois cartes étaient posées en `grid2`
+ * (2 colonnes à demi-largeur) ; une table pdfmake dans une colonne
+ * `width:'*'` est mesurée sur son CONTENU et déborde de sa colonne quand les
+ * libellés sont longs (`pdftotext -bbox` rendait un mot à xMax 842,3 pt sur
+ * une page de 841,89 pt). Les trois cartes sont désormais EMPILÉES pleine
+ * largeur : plus de colonne pdfmake, plus de largeur négociée.
+ *
+ * Pagination VERTICALE mesurée : `orderGridPt` compte les lignes RÉELLES de
+ * chaque rangée (texte replié dans sa case) et non « un item = une ligne » —
+ * l'ancien modèle sous-estimait les libellés longs. Une carte plus haute
+ * qu'une page est découpée en tranches de rangées, puis les tranches sont
+ * empaquetées page par page. Chaque page de continuation porte son titre
+ * autoportant « — <carte> » (jamais « (SUITE) », garde C1) et la
+ * numérotation des pastilles reste GLOBALE (`orderGrid({ startIndex })`).
+ *
+ * Les ancrages d'édition sont enregistrés AVANT le rendu, une fois par
+ * élément des trois listes (même motif que `dashItemList`).
  * ======================================================================== */
+
+/** Une des trois listes d'ordre de la section 7. */
+interface OrderListSpec {
+    title: string;
+    items: string[];
+    /** Place du chef rendue DANS la carte pénétration, après sa grille. */
+    placeChef: Content | null;
+    /** Pénétration retirée (milieu ouvert) : la carte ne garde que la place du chef. */
+    hideGrid: boolean;
+}
+
+/** Tranche d'une liste : les rangées `[fromRow, toRow)` et leur coût mesuré (pt). */
+interface OrderChunk {
+    spec: OrderListSpec;
+    fromRow: number;
+    toRow: number;
+    includePlaceChef: boolean;
+    costPt: number;
+}
+
 function buildArticulationOverview(ctx: BuildCtx, num: () => number): Content {
     const { formData, p, geo, anchors } = ctx;
     const rameVl = formData.rame_vl_order ?? [];
@@ -1920,7 +2047,7 @@ function buildArticulationOverview(ctx: BuildCtx, num: () => number): Content {
     // TRIGRAMME (Colonne/Pénétration), tous deux des CHAMPS LIBRES déjà
     // éditables ailleurs dans le formulaire (renommage véhicule, panneau
     // Édition Rapide) — cf. JSDoc `patracVehicleDatasetAnchor`/
-    // `patracMemberDatasetAnchor`. Enregistré AVANT `pillRow` (même motif que
+    // `patracMemberDatasetAnchor`. Enregistré AVANT `orderGrid` (même motif que
     // `dashItemList` : un ancrage par item de la liste rendue, tous résolvant
     // au MÊME élément DOM canonique).
     const vehicleUniq = countPatracVehicleNames(formData);
@@ -1929,107 +2056,168 @@ function buildArticulationOverview(ctx: BuildCtx, num: () => number): Content {
     colonne.forEach((trig) => registerPdfEditAnchor(anchors, patracMemberDatasetAnchor(trig, 'trigramme', trigUniq), trig));
     penetration.forEach((trig) => registerPdfEditAnchor(anchors, patracMemberDatasetAnchor(trig, 'trigramme', trigUniq), trig));
 
-    // Blindage BLIND.A : les 3 listes de pastilles sont non bornées (filet
-    // `unbreakable:false`, audit « tout unbreakable a un filet »).
-    const rameCard = card(
-        [h3(pdfSectionTitle(formData, 'rame'), p), rameVl.length > 0 ? pillRow(rameVl, p, { numbered: true }) : { text: '-' }],
-        p,
-        { unbreakable: false },
-    );
-    const colonneCard = card(
-        [h3(pdfSectionTitle(formData, 'colonne'), p), colonne.length > 0 ? pillRow(colonne, p, { numbered: true }) : { text: '-' }],
-        p,
-        { unbreakable: false },
-    );
-    // Même pastille inline numérotée que « Ordre Rame VL »/« Colonne Progression »
-    // (référence B : `pillList()`, print-view.ts:93-98, rend les 3 rangées à
-    // l'identique) — D7, `pdfv3-design-fix/DEFAUTS.md`.
-    const penetrationCard = card(
-        [
-            // Pénétration retirée (milieu ouvert, `sections.ts`) : la carte ne
-            // garde que la PLACE DU CHEF, champ de l'étape Articulation.
-            ...(isSectionRemoved(formData, 'penetration')
-                ? []
-                : [
-                      h3(pdfSectionTitle(formData, 'penetration'), p),
-                      penetration.length > 0 ? pillRow(penetration, p, { numbered: true }) : { text: '-' },
-                      { text: '', margin: [0, 6, 0, 0] } as Content,
-                  ]),
-            fv(ctx, 'PLACE DU CHEF', 'place_chef', { valueColor: p.accent }),
-        ],
-        p,
-        { unbreakable: false },
-    );
+    // Ordre d'affichage IMPOSÉ : Rame VL, Colonne Progression, Pénétration.
+    // Une section retirée (×) disparaît ; la carte Pénétration reste toujours
+    // posée car elle porte la Place du chef (champ de l'étape Articulation).
+    const penetrationRemoved = isSectionRemoved(formData, 'penetration');
+    const specs: OrderListSpec[] = [
+        ...(isSectionRemoved(formData, 'rame')
+            ? []
+            : [{ title: pdfSectionTitle(formData, 'rame'), items: rameVl, placeChef: null, hideGrid: false }]),
+        ...(isSectionRemoved(formData, 'colonne')
+            ? []
+            : [{ title: pdfSectionTitle(formData, 'colonne'), items: colonne, placeChef: null, hideGrid: false }]),
+        {
+            title: pdfSectionTitle(formData, 'penetration'),
+            items: penetrationRemoved ? [] : penetration,
+            placeChef: fv(ctx, 'PLACE DU CHEF', 'place_chef', { valueColor: p.accent }),
+            hideGrid: penetrationRemoved,
+        },
+    ];
 
     const sectionNum = num();
     const title = `${sectionNum}. ${pdfSectionTitle(formData, 'articulation')}`;
     const availablePt = geo.contentHeightPt - EFFRAC_FITS_SAFETY_PT;
-    const penetrationPt = (fontPx: number): number =>
-        EFFRAC_H3_PT +
-        pillGridPt(penetration.length, fontPx) +
-        6 +
-        textLinePt(`PLACE DU CHEF : ${placeChef}`, fontPx, geo.contentWidthPt) +
-        EFFRAC_CARD_VPAD_PT;
 
-    // 1) Disposition VALIDÉE (grille), paliers 11→7.
-    const computeGridCostPt = (fontPx: number): number => {
-        const row1Pt = Math.max(cardWithTitlePt(pillGridPt(rameVl.length, fontPx)), cardWithTitlePt(pillGridPt(colonne.length, fontPx)));
-        return EFFRAC_H2_PT + row1Pt + GRID_ROW_GAP_PT + penetrationPt(fontPx);
+    // Largeur de la GRILLE : la largeur utile de la page moins les paddings
+    // et filets de `card()` (LAYOUT_BORDERED : 4+4 + 1+1).
+    const gridWidthPt = geo.contentWidthPt - CARD_HPAD_PT;
+    const placeChefLinePt = (fontPx: number): number => textLinePt(`PLACE DU CHEF : ${placeChef}`, fontPx, gridWidthPt);
+    const extraPt = (fontPx: number): number => (placeChef !== '' ? 6 + placeChefLinePt(fontPx) : 0);
+
+    // Hauteur du bandeau de titre : la page 1 porte le titre de section, les
+    // suivantes « — <carte> » (et une plage de rangs pour une grille coupée).
+    // On réserve le titre le plus long possible (direction sûre).
+    const longestSuffix = specs.map((s) => s.title).sort((a, b) => b.length - a.length)[0] ?? '';
+    const titleBlockPt = (text: string): number => EFFRAC_H2_PT + extraTitleLinesPt(text, 17, geo.contentWidthPt);
+    const pageBudgetPt =
+        availablePt - Math.max(titleBlockPt(title), titleBlockPt(`${title} — ${longestSuffix} — ORDRES 000-000`));
+
+    const cardCostPt = (fontPx: number, items: readonly string[], withPlaceChef: boolean): number =>
+        cardWithTitlePt(orderGridPt(items, fontPx, gridWidthPt) + (withPlaceChef ? extraPt(fontPx) : 0));
+
+    /** Découpe une liste en tranches tenant sur une page — jamais au milieu d'une rangée. */
+    const chunksFor = (spec: OrderListSpec, fontPx: number): OrderChunk[] => {
+        if (spec.hideGrid) {
+            return [
+                {
+                    spec,
+                    fromRow: 0,
+                    toRow: 0,
+                    includePlaceChef: spec.placeChef !== null,
+                    costPt: fieldsCardPt([['PLACE DU CHEF', placeChef]], fontPx, gridWidthPt),
+                },
+            ];
+        }
+        const rows = Math.ceil(spec.items.length / ORDER_GRID_PER_ROW);
+        const wholePt = cardCostPt(fontPx, spec.items, spec.placeChef !== null);
+        if (wholePt <= pageBudgetPt) {
+            return [{ spec, fromRow: 0, toRow: rows, includePlaceChef: spec.placeChef !== null, costPt: wholePt }];
+        }
+        // Grille plus haute qu'une page : tranches de rangées. La place du
+        // chef est réservée sur CHAQUE tranche (direction sûre) et rendue sur
+        // la dernière seulement.
+        const reserveExtraPt = extraPt(fontPx);
+        const bodyBudgetPt = pageBudgetPt - EFFRAC_H3_PT - EFFRAC_CARD_VPAD_PT - reserveExtraPt;
+        const chunks: OrderChunk[] = [];
+        let start = 0;
+        while (start < rows) {
+            let end = start;
+            let gridPt = 0;
+            while (end < rows) {
+                const rowPt = orderGridPt(spec.items.slice(end * ORDER_GRID_PER_ROW, (end + 1) * ORDER_GRID_PER_ROW), fontPx, gridWidthPt);
+                if (end > start && gridPt + rowPt > bodyBudgetPt) break;
+                gridPt += rowPt;
+                end += 1;
+            }
+            if (end === start) end = start + 1; // rangée plus haute qu'une page : pdfmake la scinde
+            const isLast = end === rows;
+            chunks.push({
+                spec,
+                fromRow: start,
+                toRow: end,
+                includePlaceChef: isLast && spec.placeChef !== null,
+                costPt: EFFRAC_H3_PT + gridPt + EFFRAC_CARD_VPAD_PT + (isLast ? reserveExtraPt : 0),
+            });
+            start = end;
+        }
+        return chunks;
     };
-    // Rame / Colonne retirées (×) : la rangée ne garde que la carte restante,
-    // pleine largeur, ou disparaît. Coût inchangé (surestimé, direction sûre).
-    const orderCards = [
-        ...(isSectionRemoved(formData, 'rame') ? [] : [rameCard]),
-        ...(isSectionRemoved(formData, 'colonne') ? [] : [colonneCard]),
-    ];
-    const orderRow: Content[] = [
-        ...(orderCards.length === 2 ? [grid2([rameCard], [colonneCard])] : orderCards.length === 1 ? [orderCards[0] as Content] : []),
-        ...(orderCards.length > 0 ? [{ text: '', margin: [0, GRID_ROW_GAP_PT, 0, 0] } as Content] : []),
-    ];
-    const gridFit = fitUsageToPage(computeGridCostPt, availablePt);
-    if ('fontPx' in gridFit) {
-        return {
-            stack: [
-                h2(title, p, geo.contentWidthPt),
-                ...orderRow,
-                penetrationCard,
-            ],
-            fontSize: gridFit.fontPx,
-        };
-    }
 
-    // 2) Cas limite (listes très longues) : grille abandonnée, empilement
-    // pleine largeur paginé sur des pages « <titre> — <plage de rubriques> »
-    // (jamais « (SUITE) », garde C1 ; `slotRangeLabel`) — même mécanique que
-    // `buildCatPage`/`buildAdversaryModesActionPage` (`packCardsByBudget`).
-    const slotLabels = [pdfSectionTitle(formData, 'rame'), pdfSectionTitle(formData, 'colonne'), pdfSectionTitle(formData, 'penetration')];
-    const slots: Content[] = [
-        isSectionRemoved(formData, 'rame') ? { text: '' } : rameCard,
-        isSectionRemoved(formData, 'colonne') ? { text: '' } : colonneCard,
-        penetrationCard,
-    ];
-    const budgetPt = availablePt - EFFRAC_H2_PT;
-    let best: { groups: number[][]; fontPx: number } | null = null;
+    /** Empaquette des tranches (ordre conservé) en pages de budget `pageBudgetPt`. */
+    const packChunks = (chunks: OrderChunk[]): OrderChunk[][] => {
+        const pages: OrderChunk[][] = [];
+        let current: OrderChunk[] = [];
+        let used = 0;
+        for (const chunk of chunks) {
+            const add = chunk.costPt + (current.length > 0 ? STACKED_CARD_GAP_PT : 0);
+            if (current.length > 0 && used + add > pageBudgetPt) {
+                pages.push(current);
+                current = [chunk];
+                used = chunk.costPt;
+            } else {
+                current.push(chunk);
+                used += add;
+            }
+        }
+        if (current.length > 0) pages.push(current);
+        return pages;
+    };
+
+    // Palier retenu = celui qui produit le MOINS de pages ; à égalité le plus
+    // lisible (FIT_FONT_STEPS est trié décroissant, on ne remplace qu'en cas
+    // de gain STRICT).
+    let best: { pages: OrderChunk[][]; fontPx: number } | null = null;
     for (const fontPx of FIT_FONT_STEPS) {
-        const costs = [cardWithTitlePt(pillGridPt(rameVl.length, fontPx)), cardWithTitlePt(pillGridPt(colonne.length, fontPx)), penetrationPt(fontPx)];
-        const groups = packCardsByBudget(costs, budgetPt);
-        if (best === null || groups.length < best.groups.length) {
-            best = { groups, fontPx };
+        const pages = packChunks(specs.flatMap((spec) => chunksFor(spec, fontPx)));
+        if (best === null || pages.length < best.pages.length) {
+            best = { pages, fontPx };
         }
     }
-    const { groups, fontPx } = best as { groups: number[][]; fontPx: number };
-    const renderSlots = (indices: number[]): Content[] => {
-        const nodes = indices.map((i) => slots[i] as Content);
-        return nodes.flatMap((n, i) => (i === 0 ? [n] : [{ text: '', margin: [0, STACKED_CARD_GAP_PT, 0, 0] } as Content, n]));
+    const { pages, fontPx } = best as { pages: OrderChunk[][]; fontPx: number };
+
+    const renderChunk = (chunk: OrderChunk): Content => {
+        const body: Content[] = [];
+        if (!chunk.spec.hideGrid) {
+            body.push(h3(chunk.spec.title, p));
+            body.push(
+                orderGrid(chunk.spec.items.slice(chunk.fromRow * ORDER_GRID_PER_ROW, chunk.toRow * ORDER_GRID_PER_ROW), p, {
+                    startIndex: chunk.fromRow * ORDER_GRID_PER_ROW,
+                }),
+            );
+        }
+        if (chunk.spec.placeChef !== null && chunk.includePlaceChef) {
+            if (body.length > 0) body.push({ text: '', margin: [0, 6, 0, 0] } as Content);
+            body.push(chunk.spec.placeChef);
+        }
+        return card(body, p, { unbreakable: false });
     };
+
+    const pageTitle = (chunks: OrderChunk[], index: number): string => {
+        if (index === 0) return title;
+        const first = chunks[0] as OrderChunk;
+        const suffix =
+            first.fromRow === 0
+                ? first.spec.title
+                : `${first.spec.title} — ORDRES ${first.fromRow * ORDER_GRID_PER_ROW + 1}-${Math.min(first.toRow * ORDER_GRID_PER_ROW, first.spec.items.length)}`;
+        return `${title} — ${suffix}`;
+    };
+
     return {
-        stack: groups.map((indices, idx): Content => {
-            if (idx === 0) {
-                return { stack: [h2(title, p, geo.contentWidthPt), ...renderSlots(indices)], fontSize: fontPx };
-            }
-            const label = slotRangeLabel(indices, slotLabels);
-            return { stack: [h2(`${title} — ${label}`, p, geo.contentWidthPt), ...renderSlots(indices)], fontSize: fontPx, pageBreak: 'before' };
-        }),
+        stack: pages.map(
+            (chunks, index): Content => ({
+                stack: [
+                    h2(pageTitle(chunks, index), p, geo.contentWidthPt),
+                    ...chunks.flatMap((chunk, i) =>
+                        i === 0
+                            ? [renderChunk(chunk)]
+                            : [{ text: '', margin: [0, STACKED_CARD_GAP_PT, 0, 0] } as Content, renderChunk(chunk)],
+                    ),
+                ],
+                fontSize: fontPx,
+                ...(index > 0 ? { pageBreak: 'before' as const } : {}),
+            }),
+        ),
     };
 }
 
