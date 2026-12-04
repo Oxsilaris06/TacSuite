@@ -534,10 +534,12 @@ describe('splitGalleryPages — « Baptême terrain » (décision 46)', () => {
     const sized = (map: Record<string, [number, number]>) => (id: string) => (map[id] ? { widthPx: map[id][0], heightPx: map[id][1] } : null);
     const body = (page: Content): Record<string, unknown> => (page as ContentStack).stack[1] as unknown as Record<string, unknown>;
 
-    it('deux paysages : une page, côte à côte', () => {
+    it('deux paysages : une page, empilés, entiers (décision 04/12/2026)', () => {
         const pages = splitGalleryPages('Baptême', metas('a', 'b'), base64, p, geo, sized({ a: [4000, 3000], b: [4000, 3000] }));
         expect(pages).toHaveLength(1);
-        expect(body(pages[0]!).columns).toBeDefined();
+        const b = body(pages[0]!);
+        expect(b.columns).toBeUndefined();
+        expect(b.stack).toHaveLength(2);
     });
 
     it('deux photos très larges de largeurs différentes : l’une sous l’autre, jamais deux colonnes qui débordent', () => {

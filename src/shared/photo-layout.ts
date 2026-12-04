@@ -48,12 +48,6 @@ export interface GallerySlot {
     captionY: number;
     /** L'image est restée nettement plus petite que sa place (définition insuffisante). */
     lowRes: boolean;
-    /**
-     * `width`/`height` sont le CADRE à remplir, pas la taille native de
-     * l'image : le moteur doit recadrer au ratio (`cover`) pour le remplir.
-     * Absent = l'image est contenue entière dans `width`×`height` (`fit`).
-     */
-    cover?: boolean | undefined;
 }
 
 export interface GalleryOptions {
@@ -155,51 +149,32 @@ export function layoutGallery(photos: readonly GalleryPhoto[], box: GalleryBox, 
 
 /**
  * Une page à une ou deux images de place fixe (photos « Baptême terrain » de
- * l'OI, Nico 2026-09-26 ; taille maximale du 04/12/2026).
- *
- * Une image prend toute la zone ; deux se la partagent. Pour deux photos, le
- * cadre de chaque photo est rempli en largeur ET en hauteur (`cover`) dès que
- * la définition des DEUX images le permet au plafond de 150 ppi : les bords
- * sont recadrés, le ratio est conservé, les deux cadres ont la même hauteur et
- * les légendes restent sur une ligne. La découpe côte à côte / l'une sous
- * l'autre est celle qui recadre le moins (le plus de photo visible). Si une
- * photo n'a pas assez de pixels pour remplir son cadre, repli sur le
- * dimensionnement « contain » historique (aucun agrandissement au-delà de
- * 150 ppi, même hauteur commune). Au-delà de deux images, seules les deux
- * premières sont placées (l'appelant fait une page par paire).
+ * l'OI, Nico 2026-09-26 ; jamais rogner, décision Nico du 04/12/2026) : une
+ * image prend toute la zone ; deux se la partagent. Deux PAYSAGES sont
+ * EMPILÉS l'un sous l'autre : le côte à côte ne remplit que la moitié de la
+ * hauteur et laisse le bas de page vide ; l'empilement occupe toute la
+ * hauteur avec des images entières (largeur au ratio, aucun pixel rogné).
+ * Pour les autres formes, la découpe qui donne la plus grande surface d'image
+ * en contain est retenue (deux portraits côte à côte, panoramas empilés).
+ * L'ensemble est centré dans la hauteur ; légendes sur une ligne sous chaque
+ * image. Mêmes plafond de définition et proportions que `layoutGallery`.
+ * Au-delà de deux images, seules les deux premières sont placées (l'appelant
+ * fait une page par paire).
  */
 export function layoutSplitPage(photos: readonly GalleryPhoto[], box: GalleryBox, options: GalleryOptions = {}): GallerySlot[] {
     const gap = options.gap ?? 12;
     const caption = options.captionHeight ?? 14;
     const ppi = options.maxUpscalePpi ?? 150;
     const shown = photos.slice(0, 2);
-    const capPtPerPx = 72 / ppi;
-
-    /** Largeur de cellule, hauteur utile de la rangée et nombre de rangées. */
-    const geometry = (cols: number): { cellWidth: number; cellHeight: number; rows: number } | null => {
+    const place = (cols: number): GallerySlot[] => {
         const rows = shown.length / cols;
         const cellWidth = (box.width - (cols - 1) * gap) / cols;
         const cellHeight = Math.max(0, (box.height - (rows - 1) * gap) / rows - caption);
-        return cellHeight > 0 ? { cellWidth, cellHeight, rows } : null;
-    };
-
-    /**
-     * Dimensionnement « contain » historique : l'image entière tient dans sa
-     * cellule, même hauteur pour deux photos côte à côte, ordre de saisie et
-     * plafond de définition conservés. C'est le repli dès qu'un cadre ne peut
-     * pas être rempli sans dépasser 150 ppi.
-     */
-    const place = (cols: number): GallerySlot[] => {
-        const g = geometry(cols);
-        if (g === null) {
-            return [];
-        }
-        const { cellWidth, cellHeight, rows } = g;
-        // DEUX photos côte à côte : MÊME hauteur dessinée et alignement EN
-        // HAUT. L'ancien calcul dimensionnait chaque image isolément puis la
-        // centrait verticalement dans sa rangée : une capture carto moins
-        // définie que le PNG importé apparaissait plus petite et 20 pt plus
-        // bas, avec un vide en haut de page.
+        // DEUX photos côte à côte (capture Nico du 04/12/2026) : MÊME hauteur
+        // dessinée et alignement EN HAUT. L'ancien calcul dimensionnait chaque
+        // image isolément puis la centrait verticalement dans sa rangée : une
+        // capture carto moins définie que le PNG importé apparaissait plus
+        // petite et 20 pt plus bas, avec un vide en haut de page.
         //
         // Hauteur COMMUNE maximale sous trois contraintes : la place de la
         // rangée, la largeur de la cellule (aucun débordement) et le plafond
@@ -251,81 +226,14 @@ export function layoutSplitPage(photos: readonly GalleryPhoto[], box: GalleryBox
             return { id: p.id, x, y, width, height, captionY: y + height + CAPTION_GAP, lowRes };
         });
     };
-
-    /**
-     * Dimensionnement « cover » : chaque photo remplit SON cadre (largeur ET
-     * hauteur) au ratio, quitte à recadrer les bords. Le plafond 150 ppi reste
-     * roi : si les pixels d'une des deux photos ne couvrent pas le cadre, ce
-     * plan n'est pas proposé et `place` (contain) reprend la main. `height` est
-     * la hauteur du cadre ; la largeur affichée est celle du cadre, pdfmake
-     * recadre l'image (`figure(..., cover)`). `crop` = facteur de recadrage
-     * (grossissement cover / grossissement contain) : plus il est petit, plus
-     * la photo reste entière, et c'est le critère de choix entre côte à côte
-     * et empilé.
-     */
-    const coverPlan = (cols: number): { slots: GallerySlot[]; crop: number } | null => {
-        const g = geometry(cols);
-        if (g === null) {
-            return null;
-        }
-        const { cellWidth, cellHeight } = g;
-        const maxHeights = shown.map((p) => (Number.isFinite(p.heightPx) && p.heightPx > 0 ? p.heightPx * capPtPerPx : Number.POSITIVE_INFINITY));
-        const height = Math.min(cellHeight, ...maxHeights);
-        if (!(height > 0)) {
-            return null;
-        }
-        let crop = 0;
-        for (const p of shown) {
-            const w = Number.isFinite(p.widthPx) && p.widthPx > 0 ? p.widthPx : 0;
-            const h = Number.isFinite(p.heightPx) && p.heightPx > 0 ? p.heightPx : 0;
-            // Dimensions illisibles : on ne peut pas garantir le plafond.
-            if (w <= 0 || h <= 0) {
-                return null;
-            }
-            // Le cadre ne doit demander aucun pixel au-delà de 150 ppi.
-            if (cellWidth > w * capPtPerPx + 1e-9 || height > h * capPtPerPx + 1e-9) {
-                return null;
-            }
-            const coverScale = Math.max(cellWidth / w, height / h);
-            const containScale = Math.min(cellWidth / w, height / h);
-            crop = Math.max(crop, coverScale / containScale);
-        }
-        return {
-            slots: shown.map((p, k) => {
-                const row = Math.floor(k / cols);
-                const x = (k % cols) * (cellWidth + gap);
-                const y = row * (height + caption + gap);
-                return {
-                    id: p.id,
-                    x,
-                    y,
-                    width: cellWidth,
-                    height,
-                    captionY: y + height + CAPTION_GAP,
-                    lowRes: false,
-                    cover: true,
-                };
-            }),
-            crop,
-        };
-    };
-
     const surface = (page: GallerySlot[]): number => page.reduce((sum, s) => sum + s.width * s.height, 0);
-    if (shown.length === 2) {
-        const sideBySide = coverPlan(2);
-        const stacked = coverPlan(1);
-        if (sideBySide && stacked) {
-            return stacked.crop < sideBySide.crop ? stacked.slots : sideBySide.slots;
-        }
-        if (sideBySide) {
-            return sideBySide.slots;
-        }
-        if (stacked) {
-            return stacked.slots;
-        }
-        const sideContain = place(2);
-        const stackContain = place(1);
-        return surface(stackContain) > surface(sideContain) ? stackContain : sideContain;
-    }
-    return place(1);
+    const sideBySide = place(shown.length);
+    const stacked = place(1);
+    // Décision Nico du 04/12/2026 : jamais rogner. Deux photos paysage sont
+    // empilées : le côte à côte ne remplit que la moitié de la hauteur, le bas
+    // de page reste vide ; l'empilement occupe toute la hauteur avec des
+    // images entières. Les autres formes gardent le critère de surface
+    // (portraits côte à côte, panoramas empilés).
+    const bothLandscapes = shown.length === 2 && shown.every((p) => photoShape(p) === 'paysage');
+    return bothLandscapes ? stacked : (surface(stacked) > surface(sideBySide) ? stacked : sideBySide);
 }

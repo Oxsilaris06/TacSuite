@@ -592,18 +592,14 @@ describe('buildOiDocDefinition — ordre des photos', () => {
         return `data:image/jpeg;base64,${bytes.toString('base64')}`;
     };
     const baptPhotos = (...ids: string[]): OiFormData['dynamic_photos'] => ({ photo_container_bapteme_terrain_preview_container: ids.map(makePhotoMeta) });
-    // Une photo placée est soit contenue (`fit`), soit recadrée pour remplir
-    // son cadre (`cover`, photos « Baptême terrain » à taille maximale).
-    type PlacedImage = { image: string; fit?: [number, number]; cover?: { width?: number; height?: number } };
-    const imagesOf = (node: unknown): PlacedImage[] => {
-        const out: PlacedImage[] = [];
+    const imagesOf = (node: unknown): { image: string; fit: [number, number] }[] => {
+        const out: { image: string; fit: [number, number] }[] = [];
         JSON.stringify(node, (_k, v: unknown) => {
-            if (v && typeof v === 'object' && 'image' in v && ('fit' in v || 'cover' in v)) out.push(v as PlacedImage);
+            if (v && typeof v === 'object' && 'image' in v && 'fit' in v) out.push(v as { image: string; fit: [number, number] });
             return v;
         });
         return out;
     };
-    const boxOf = (img: PlacedImage): [number, number] => img.fit ?? [img.cover?.width ?? 0, img.cover?.height ?? 0];
 
     it.each(['a4', '16:9'] as const)('%s : Mission seule, puis la page Baptême terrain, puis l’Exécution (Nico 09-26) ; emplacement AO après la page ZMSPCP', (format) => {
         const formData: OiFormData = {
@@ -639,20 +635,22 @@ describe('buildOiDocDefinition — ordre des photos', () => {
             const content = buildOiDocDefinition(collect({ missions_psig: 'X.', dynamic_photos: baptPhotos('b1') }, { b1: jpeg(w, h) }), { format }).content as Content[];
             const [img] = imagesOf(content).filter((i) => i.image === 'b1');
             // Toute la hauteur utile, au titre et à la légende près.
-            expect(boxOf(img!)[1]).toBeGreaterThan(geo.contentHeightPt * 0.8);
+            expect(img!.fit[1]).toBeGreaterThan(geo.contentHeightPt * 0.8);
         }
     });
 
-    it.each(['a4', '16:9'] as const)('%s : deux photos de baptême se partagent la page moitié-moitié', (format) => {
+    it.each(['a4', '16:9'] as const)('%s : deux photos paysage empilées, entières', (format) => {
         const geo = pageGeometry(format);
         const content = buildOiDocDefinition(collect({ missions_psig: 'X.', dynamic_photos: baptPhotos('b1', 'b2') }, { b1: jpeg(4000, 3000), b2: jpeg(4001, 3000) }), { format }).content as Content[];
         const page = content.findIndex((pg) => JSON.stringify(pg).includes('"image":"b1"'));
         const imgs = imagesOf(content[page]);
         expect(imgs.map((i) => i.image)).toEqual(['b1', 'b2']);
         for (const img of imgs) {
-            expect(boxOf(img)[0]).toBeLessThanOrEqual(geo.contentWidthPt / 2);
-            expect(boxOf(img)[0]).toBeGreaterThan(geo.contentWidthPt * 0.45);
+            // Image entière : contenue dans la largeur utile, ratio source.
+            expect(img.fit[0]).toBeLessThanOrEqual(geo.contentWidthPt);
+            expect(img.fit[0] / img.fit[1]).toBeCloseTo(4000 / 3000, 1);
         }
+        expect(imgs[0]!.fit[1]).toBeCloseTo(imgs[1]!.fit[1], 5);
         expect(JSON.stringify(content[page])).toContain('PHOTOS 1-2/2');
     });
 
@@ -665,7 +663,7 @@ describe('buildOiDocDefinition — ordre des photos', () => {
         expect(port!.margin[1]).toBe(0);
         const imgs = imagesOf(page);
         expect(imgs.map((i) => i.image)).toEqual(['b1', 'b2']);
-        expect(boxOf(imgs[0]!)[1]).toBeCloseTo(boxOf(imgs[1]!)[1], 5);
+        expect(imgs[0]!.fit[1]).toBeCloseTo(imgs[1]!.fit[1], 5);
     });
 
     it('ancien OI à 3 photos de baptême : toutes imprimées, deux par page, avant l’Exécution', () => {
