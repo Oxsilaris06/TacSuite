@@ -40,6 +40,7 @@ import {
     assertC3_articulationBlockSinglePage,
     assertC4_effractionAutonomousPages,
     assertC5_fixtureIntegrity,
+    assertE1_orderGridsNoHorizontalOverflow,
     MARKERS,
     normalize,
     PAGE_DIMENSIONS_PT,
@@ -676,6 +677,42 @@ describe('assertB9_noTrailingTitle()', () => {
 // ===========================================================================
 // C1..C5 — gardes de CONTRAT mission P4 (« une page = un usage »)
 // ===========================================================================
+describe('assertE1_orderGridsNoHorizontalOverflow()', () => {
+    const page = (words: Array<{ xMin: number; yMin?: number; xMax: number; yMax?: number; t: string }>) => ({
+        width: PAGE_DIMENSIONS_PT.a4.w,
+        height: PAGE_DIMENSIONS_PT.a4.h,
+        maxYMax: 500,
+        words: words.map((w) => ({ yMin: w.yMin ?? 10, yMax: w.yMax ?? 20, text: w.t, xMin: w.xMin, xMax: w.xMax })),
+    });
+    const titleWords = [
+        { xMin: 40, xMax: 90, t: 'Ordre' },
+        { xMin: 95, xMax: 150, t: 'Rame' },
+        { xMin: 155, xMax: 180, t: 'VL' },
+    ];
+
+    it('aucun mot hors de la zone de contenu sur une page de grille d’ordre', () => {
+        const r = assertE1_orderGridsNoHorizontalOverflow([page(titleWords)]);
+        expect(r.ok).toBe(true);
+    });
+
+    it('un mot dessiné au-delà du bord droit fait échouer la garde (cas Nico : xMax 842,3 pt > page 841,89 pt)', () => {
+        const r = assertE1_orderGridsNoHorizontalOverflow([page([...titleWords, { xMin: 835.7, xMax: 842.3, t: '4' }])]);
+        expect(r.ok).toBe(false);
+        expect(r.detail).toContain('842.3');
+    });
+
+    it('une page SANS titre de grille d’ordre n’est pas jugée (le footer ou une autre section peut avoir sa géométrie)', () => {
+        const r = assertE1_orderGridsNoHorizontalOverflow([page([{ xMin: 830, xMax: 842, t: 'CONFIDENTIEL' }])]);
+        expect(r.ok).toBe(true);
+    });
+
+    it('garde non applicable (aucune page d’ordre) : PASS explicite, jamais un échec silencieux', () => {
+        const r = assertE1_orderGridsNoHorizontalOverflow([]);
+        expect(r.ok).toBe(true);
+        expect(r.detail).toContain('non applicable');
+    });
+});
+
 describe('assertC1_zeroSuiteFragment()', () => {
     it('FAIL : "(SUITE)" sur une page SANS image (usage à contrat dur)', () => {
         const text = joinPages(['ARTICULATION : ZMSPCP - X (SUITE)']);

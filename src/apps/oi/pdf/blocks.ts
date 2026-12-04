@@ -451,6 +451,98 @@ function pillGrid(
     };
 }
 
+/**
+ * Cases de la grille d'ordres (section 7) : 4 par rangée, gouttière fixe de
+ * 6 pt entre deux cases. Constantes PARTAGÉES avec le modèle de coût
+ * `orderGridPt` (`document-builder.ts`) — la hauteur mesurée et la hauteur
+ * rendue ne peuvent pas diverger.
+ */
+export const ORDER_GRID_PER_ROW = 4;
+export const ORDER_GRID_GAP_PT = 6;
+/** Paddings horizontaux d'une case (9 pt de chaque côté, comme `LAYOUT_PILL`). */
+export const ORDER_GRID_CELL_HPAD_PT = 9;
+
+/**
+ * Grille d'ordres de la section 7 (« Ordre Rame VL », « Colonne
+ * Progression », « Ordre de Pénétration ») — remplace `pillRow` dans cette
+ * section depuis la capture Nico du 04/12/2026.
+ *
+ * UNE SEULE table, pas une table imbriquée par case : chaque case est la
+ * CELLULE elle-même (bordure posée sur la cellule), donc toutes les cases
+ * d'une rangée ont la même hauteur (celle de la table) — l'ancienne pilule
+ * imbriquée gardait la hauteur de son propre texte, d'où les rangées
+ * décalées. Les colonnes de gouttière (largeur fixe, sans bordure) séparent
+ * les cases sans les coller.
+ *
+ * Le numéro ET le contenu sont en gras ; le texte est replié dans sa case
+ * (`breakLongTokens` coupe les jetons sans espace), jamais hors page.
+ * `startIndex` permet de reprendre la numérotation globale quand une grille
+ * continue sur la page suivante.
+ */
+export function orderGrid(
+    items: string[],
+    p: OiPdfPalette,
+    opts?: { startIndex?: number },
+): Content {
+    if (items.length === 0) {
+        return { text: '-' };
+    }
+    const widths: Array<number | '*'> = [];
+    for (let c = 0; c < ORDER_GRID_PER_ROW; c++) {
+        if (c > 0) widths.push(ORDER_GRID_GAP_PT);
+        widths.push('*');
+    }
+    const start = opts?.startIndex ?? 0;
+    const rows: TableCell[][] = [];
+    for (let i = 0; i < items.length; i += ORDER_GRID_PER_ROW) {
+        const rowItems = items.slice(i, i + ORDER_GRID_PER_ROW);
+        const row: TableCell[] = [];
+        for (let c = 0; c < ORDER_GRID_PER_ROW; c++) {
+            if (c > 0) row.push({ text: '' });
+            const item = rowItems[c];
+            if (item === undefined) {
+                row.push({ text: '' });
+                continue;
+            }
+            row.push({
+                text: [
+                    { text: `${start + i + c + 1} `, bold: true, color: p.accent },
+                    { text: breakLongTokens(item), bold: true },
+                ],
+                alignment: 'center',
+                verticalAlignment: 'middle',
+                border: [true, true, true, true],
+                borderColor: [p.accent, p.accent, p.accent, p.accent],
+            });
+        }
+        rows.push(row);
+    }
+    return {
+        table: { widths, body: rows },
+        layout: LAYOUT_ORDER_GRID,
+    };
+}
+
+/**
+ * Layout de la grille d'ordres : filets de 1 pt (couleur posée par cellule),
+ * padding horizontal 9 pt sur les cases et 0 sur les gouttières, padding
+ * vertical 2 pt. Les gouttières n'ont pas de bordure (`border` absent) :
+ * pdfmake n'y dessine donc ni ligne horizontale ni ligne verticale propre,
+ * les deux filets visibles appartenant aux cases voisines.
+ */
+const LAYOUT_ORDER_GRID: CustomTableLayout = {
+    hLineWidth: () => 1,
+    vLineWidth: () => 1,
+    // Les colonnes de GOUTTIÈRE n'ont pas de bordure : sans ce drapeau,
+    // pdfmake leur applique `defaultBorder: true` et trace un filet NOIR
+    // (couleur de repli) en travers de chaque rangée, par-dessus le fond.
+    defaultBorder: false,
+    paddingLeft: (column) => (column % 2 === 0 ? ORDER_GRID_CELL_HPAD_PT : 0),
+    paddingRight: (column) => (column % 2 === 0 ? ORDER_GRID_CELL_HPAD_PT : 0),
+    paddingTop: () => 2,
+    paddingBottom: () => 2,
+};
+
 // --- Badges outils (redesign premium, directive Nico 2026-08-10) -----------
 
 /**

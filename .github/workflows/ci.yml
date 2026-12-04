@@ -42,7 +42,7 @@ jobs:
       - name: Generate PDF from reference fixture
         run: node tests/pdf/generate-from-fixture.mjs tests/pdf/fixtures/long-case.json --out=/tmp/ci-long-case.pdf
 
-      # 18/18 requis (A1-A8 + B1/B2/B5/B6/B9 + C1-C5, mission P4 « une page =
+      # 20/20 requis (A1-A8 + D1/D2 + E1 + B1/B2/B5/B6/B9 + C1-C5, mission P4 « une page =
       # un usage », commit a57b128). --fixture active C5 (anti-troncature
       # étendue) contre la MÊME fixture que la génération — zéro désaccord de
       # données possible (cf. tests/pdf/README.md).
@@ -52,7 +52,7 @@ jobs:
       - name: Generate PDF from volumetric-stress fixture (R4-b/P4 gate)
         run: node tests/pdf/generate-from-fixture.mjs tests/pdf/fixtures/volumetric-stress.json --out=/tmp/ci-volumetric-stress.pdf
 
-      - name: PDF structural non-regression — volumetric gate (verify-structure, 18/18 requis)
+      - name: PDF structural non-regression — volumetric gate (verify-structure, 20/20 requis)
         run: node tests/pdf/verify-structure.mjs /tmp/ci-volumetric-stress.pdf --photos=58 --fixture=tests/pdf/fixtures/volumetric-stress.json
 
       # real-shape.json (correctif Nico 2026-08-10) : mêmes STRUCTURES que
@@ -65,5 +65,15 @@ jobs:
       - name: Generate PDF from real-shape fixture (fiche adversaire photo + carte hypothèse gate)
         run: node tests/pdf/generate-from-fixture.mjs tests/pdf/fixtures/real-shape.json --out=/tmp/ci-real-shape.pdf
 
-      - name: PDF structural non-regression — real-shape gate (verify-structure, 18/18 requis)
+      - name: PDF structural non-regression — real-shape gate (verify-structure, 20/20 requis)
         run: node tests/pdf/verify-structure.mjs /tmp/ci-real-shape.pdf --lenient --photos=2 --fixture=tests/pdf/fixtures/real-shape.json
+
+      # order-stress.json (capture Nico du 04/12/2026) : 40 éléments par liste
+      # d'ordre, libellés de ~120 caractères — la grille de la section 7 doit
+      # se poursuivre sur des pages titrées sans jamais déborder à droite
+      # (assertion E1, `pdftotext -bbox` contre les marges de 11 mm).
+      - name: Generate PDF from order-stress fixture (40 ordres, libellés longs)
+        run: node tests/pdf/generate-from-fixture.mjs tests/pdf/fixtures/order-stress.json --out=/tmp/ci-order-stress.pdf
+
+      - name: PDF structural non-regression — order-stress gate (verify-structure, 20/20 requis)
+        run: node tests/pdf/verify-structure.mjs /tmp/ci-order-stress.pdf --lenient --fixture=tests/pdf/fixtures/order-stress.json

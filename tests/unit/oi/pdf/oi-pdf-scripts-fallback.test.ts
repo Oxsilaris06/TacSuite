@@ -85,7 +85,10 @@ describe('Écritures — texte latin', () => {
 describe('Écritures — polices de repli', () => {
     it('grec dans un titre Oswald : segment Noto Sans ; dans le corps : JetBrains Mono le couvre', async () => {
         const { applyOiScriptFallback } = await load();
-        const dd = build({ adversaries: [{ ...ADV('ΖΕΤΑ Νίκος'), ma_list: ['Fuite par le jardin'] }] });
+        // MA longs : la page « MODES D'ACTION » (titre Oswald) doit exister —
+        // des MA courts seraient désormais rendus dans la fiche (04/12/2026).
+        const longMa = "Comportement possible face a l'intervention, a surveiller de pres. ".repeat(6);
+        const dd = build({ adversaries: [{ ...ADV('ΖΕΤΑ Νίκος'), ma_list: Array.from({ length: 8 }, () => longMa) }] });
         const pdfMake = fakePdfMake();
         await applyOiScriptFallback(dd, pdfMake);
         // Titre de la page « Modes d'action » (h2 Oswald, en capitales).
