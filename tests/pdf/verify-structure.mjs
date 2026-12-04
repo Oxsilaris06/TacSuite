@@ -363,12 +363,15 @@ export function parseBBoxPages(xml) {
     const height = Number(pm[2]);
     const body = pm[3];
     let maxYMax = 0;
-    const wordRe = /yMax="([0-9.]+)"/g;
+    const words = [];
+    const wordRe = /<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)<\/word>/g;
     let wm;
     while ((wm = wordRe.exec(body))) {
-      maxYMax = Math.max(maxYMax, Number(wm[1]));
+      const word = { xMin: Number(wm[1]), yMin: Number(wm[2]), xMax: Number(wm[3]), yMax: Number(wm[4]), text: wm[5] };
+      words.push(word);
+      maxYMax = Math.max(maxYMax, word.yMax);
     }
-    pages.push({ width, height, maxYMax });
+    pages.push({ width, height, maxYMax, words });
   }
   return pages;
 }
@@ -1479,6 +1482,68 @@ export function assertC5_fixtureIntegrity(text, fixturePath) {
 }
 
 
+/**
+ * E1 — Non-débordement HORIZONTAL des grilles d'ordre (section 7) sur le PDF
+ * RENDU (capture Nico du 04/12/2026). Sur chaque page portant un titre de
+ * grille (« Ordre Rame VL », « Colonne Progression », « Ordre de
+ * Pénétration »), tout mot extrait par `pdftotext -bbox` doit rester dans la
+ * zone de contenu (marges gauche/droite de 11 mm), tolérance 1,5 pt.
+ *
+ * Le défaut mesuré : avec 7 libellés longs, la carte « Colonne Progression »
+ * posée à demi-largeur sortait de la page — un mot à xMax 842,3 pt pour une
+ * page de 841,89 pt. Une garde qui ne FAIL pas sur ce PDF ne prouverait rien :
+ * elle a été passée sur le PDF produit AVANT le correctif (voir
+ * `tests/pdf/README.md`, section E1).
+ */
+const E1_CONTENT_MARGIN_PT = (11 / 25.4) * 72;
+const E1_TOLERANCE_PT = 1.5;
+const E1_ORDER_TITLE_RE = /(ordre\s+rame\s+vl|colonne\s+progression|ordre\s+de\s+p[eé]n[eé]tration)/i;
+
+function deaccentLower(text) {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export function assertE1_orderGridsNoHorizontalOverflow(bboxPages) {
+  if (!Array.isArray(bboxPages) || bboxPages.length === 0) {
+    return { ok: true, detail: 'aucune page examinée — assertion non applicable' };
+  }
+  let orderPages = 0;
+  const failures = [];
+  bboxPages.forEach((page, idx) => {
+    const words = Array.isArray(page.words) ? page.words : [];
+    if (words.length === 0) return;
+    if (!E1_ORDER_TITLE_RE.test(deaccentLower(words.map((w) => w.text).join(' ')))) return;
+    orderPages += 1;
+    const bad = words.filter(
+      (w) => w.xMin < E1_CONTENT_MARGIN_PT - E1_TOLERANCE_PT || w.xMax > page.width - E1_CONTENT_MARGIN_PT + E1_TOLERANCE_PT
+    );
+    if (bad.length > 0) {
+      failures.push({
+        page: idx + 1,
+        count: bad.length,
+        maxX: Math.max(...bad.map((w) => w.xMax)),
+        minX: Math.min(...bad.map((w) => w.xMin)),
+        sample: bad.slice(0, 3).map((w) => `« ${w.text} » [${w.xMin.toFixed(1)}..${w.xMax.toFixed(1)}]`).join(', '),
+      });
+    }
+  });
+  if (orderPages === 0) {
+    return { ok: true, detail: 'aucune page de grille d’ordre — assertion non applicable' };
+  }
+  if (failures.length > 0) {
+    const list = failures.map((f) => `page ${f.page} (${f.count} mot(s), xMax ${f.maxX.toFixed(1)} pt)`).join(', ');
+    return {
+      ok: false,
+      detail: `${failures.length}/${orderPages} page(s) de grille d’ordre débordent horizontalement (zone utile ${E1_CONTENT_MARGIN_PT.toFixed(1)}..pageWidth−${E1_CONTENT_MARGIN_PT.toFixed(1)} pt, tolérance ${E1_TOLERANCE_PT} pt) : ${list} — ex. ${failures[0].sample}`,
+    };
+  }
+  return { ok: true, detail: `${orderPages} page(s) de grille d’ordre, 0 mot hors de la zone de contenu (marges 11 mm, tolérance ${E1_TOLERANCE_PT} pt)` };
+}
+
+
 // =========================================================================
 // D1 — pagination « n / N » réellement présente (audit du 2026-09-25, F03).
 // =========================================================================
@@ -1665,6 +1730,9 @@ function main() {
     // porte de métadonnée EXIF — le fond personnalisé et les images d'archive
     // partaient sinon dans le PDF avec leurs coordonnées GPS.
     { code: 'D2', ...assertD2_surPdf(opts.file, images.length) },
+    // E1 (capture Nico du 04/12/2026) : aucune grille d'ordre de la section 7
+    // ne déborde horizontalement du PDF RENDU — voir JSDoc de l'assertion.
+    { code: 'E1', ...assertE1_orderGridsNoHorizontalOverflow(bboxPages) },
   ];
 
   for (const a of assertions) {

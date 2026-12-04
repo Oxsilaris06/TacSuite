@@ -70,8 +70,8 @@ paquet à installer, plutôt qu' trace d'erreur obscure. Même code de
 sortie si fichier PDF passé en argument n'existe pas, ou si 
 arguments CLI sont invalides.
 
-**Codes de sortie** : `0` si les 18 assertions (A1-A8 + B1/B2/B5/B6/B9 +
-C1-C5, cf. tableaux ci-dessous) passent, `1` si au moins une échoue, `2` en
+**Codes de sortie** : `0` si les 20 assertions (A1-A8 + B1/B2/B5/B6/B9 +
+C1-C5 + D1/D2 + E1, cf. tableaux ci-dessous) passent, `1` si au moins une échoue, `2` en
 cas de garde d'exécution (aucune assertion n'a pu tourner).
 
 **Voir aussi** : `node tests/pdf/generate-from-fixture.mjs <fixture.json>
@@ -231,6 +231,20 @@ FAIL D2 — 1/1 image(s) portent des métadonnées et voyagent telles quelles da
 PASS D2 — 1 image(s) embarquée(s), aucune métadonnée EXIF (ni GPS)      [image nettoyée]
 PASS D2 — aucune image embarquée — assertion non applicable            [fixture du dépôt]
 ```
+
+### E1 — non-débordement horizontal des grilles d'ordre (capture Nico du 04/12/2026)
+
+| Code | Garde | Détection |
+|---|---|---|
+| **E1** | Grilles d'ordre dans la page | Sur chaque page portant « Ordre Rame VL », « Colonne Progression » ou « Ordre de Pénétration », tout mot `pdftotext -bbox` reste dans la zone de contenu (marges 11 mm), tolérance 1,5 pt. |
+
+Motif : les trois cartes de la section 7 étaient posées en `grid2` (deux colonnes à demi-largeur). Une table pdfmake dans une colonne `width:'*'` est mesurée sur son contenu : avec 7 libellés longs, la carte « Colonne Progression » sortait de la page. Mesure sur le PDF fautif (7 libellés, `long-case` modifié) :
+
+```
+FAIL E1 — 1/1 page(s) de grille d’ordre débordent horizontalement : page 4 (1 mot, xMax 842.3 pt) — ex. « 4 » [835.7..842.3]
+```
+
+Après correctif (cartes empilées pleine largeur), le même PDF rend `PASS E1 — 1 page(s), 0 mot hors zone`, et la fixture `order-stress.json` (40 éléments × 3 listes, libellés de ~120 caractères) rend `PASS E1 — 6 pages`, sans débordement.
 
 ### B7 (corrigée) et B9-B11 — protocole de contre-épreuve (historique, gardes retirées depuis)
 
@@ -413,7 +427,7 @@ node tests/pdf/generate-from-fixture.mjs tests/pdf/fixtures/volumetric-stress.js
 node tests/pdf/verify-structure.mjs /tmp/ci-volumetric-stress.pdf --photos=58 --fixture=tests/pdf/fixtures/volumetric-stress.json
 ```
 
-**18/18 requis** (code de sortie `0`).
+**20/20 requis** (code de sortie `0`).
 
 **RECALIBRAGE MISSION P4** (contrat « une page = un usage », commit
 `a57b128`) : le solveur fit-to-page (mission P1) REFUSE désormais
@@ -444,6 +458,8 @@ PERDUE par `dontBreakRows: true` — décrit ici pour mémoire, le mécanisme de
 scission a depuis été totalement remplacé par l'escalade a→e de
 `buildEffractionPages` (mission P1).
 
+**Fixture `order-stress.json`** (capture Nico du 04/12/2026) : 40 éléments par liste d'ordre, libellés de ~120 caractères. Exécutée par `npm run test:pdf:gate` et par la CI (`--lenient --fixture=...`) ; la section 7 doit produire plusieurs pages à titre distinct (« — ORDRE RAME VL — ORDRES 25-40 », etc.), numérotation globale continue, et E1 doit rester vert sur chaque page. Mesuré : 15 pages, 20/20 assertions.
+
 **Non-régression `blind-a-combined-stress.json`** (hors CI, vérifié
 manuellement — 25 ATCD identiques par adversaire refusaient la génération,
 dépassement ~107 % à 40 items ; ramené à 12 items/adversaire, le maximum
@@ -454,7 +470,7 @@ node tests/pdf/generate-from-fixture.mjs tests/pdf/fixtures/blind-a-combined-str
 node tests/pdf/verify-structure.mjs /tmp/ba.pdf --lenient --fixture=tests/pdf/fixtures/blind-a-combined-stress.json
 ```
 
-**18/18 requis** (`--lenient` : le marqueur conditionnel #8
+**20/20 requis** (`--lenient` : le marqueur conditionnel #8
 « 6. LOGISTIQUE & TRANSPORTS » est absent de son jeu de données, sans
 rapport avec ce recalibrage — `long-case.json` est dans le même cas).
 
