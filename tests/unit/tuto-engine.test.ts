@@ -183,7 +183,7 @@ describe('injectStyles', () => {
     expect(styles).toHaveLength(1);
     expect(styles[0]?.textContent).toContain(':root{ --ptuto-accent:#123456; }');
     expect(styles[0]?.textContent).toContain('.ptuto-overlay');
-    expect(styles[0]?.textContent).toContain('.ptuto-spot-target');
+    expect(styles[0]?.textContent).toContain('.ptuto-spot-ring');
   });
 
   it('accent par défaut #4f8dff si non fourni', async () => {
@@ -260,7 +260,7 @@ describe('mountButton — intégration au dock ou repli FAB', () => {
 
   it('replie sur un bouton flottant .ptuto-fab si dock.selector est absent ou introuvable', async () => {
     const PocheTuto = await freshPocheTuto();
-    PocheTuto.mount(baseConfig({ appId: 'oi', appName: 'OI - ADI', buttonLabel: 'Tuto' }));
+    PocheTuto.mount(baseConfig({ appId: 'oi', appName: 'OI - Gendarmerie Nationale', buttonLabel: 'Tuto' }));
     const fab = document.querySelector('.ptuto-fab');
     expect(fab).not.toBeNull();
     expect(fab?.tagName).toBe('BUTTON');
@@ -688,18 +688,16 @@ describe('clavier', () => {
 });
 
 describe('spotlight (startSpot/endSpot)', () => {
-  it("sous jsdom (cible non visible : rect nulle), le clic sur le bouton spotlight affiche une note et n'active pas le mode spot", async () => {
+  it("cible introuvable : jamais de note qui renvoie chercher, la bulle s'affiche quand même", async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="spot-target"></div>');
     const PocheTuto = await freshPocheTuto();
     const instance = PocheTuto.mount(baseConfig())!;
     instance.open();
-    instance.go(1); // step 1.2, cible #spot-target présente mais non "visible" sous jsdom
+    instance.go(1);
     document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
-    expect(document.querySelector('.ptuto-note')?.textContent).toBe(
-      "Cet élément n'est pas visible actuellement — ouvrez d'abord le panneau ou le mode concerné, puis réessayez.",
-    );
-    expect(document.querySelector('.ptuto-spot-scrim')).toBeNull();
-    expect(document.querySelector('.ptuto-spot-target')).toBeNull();
+    await new Promise((r) => setTimeout(r, 1600));
+    expect(document.body.textContent).not.toContain("n'est pas visible actuellement");
+    expect(document.querySelector('.ptuto-spot-scrim')).not.toBeNull();
   });
 
   it('affiche une cible "visible" (mock layout) : ajoute ptuto-spot-target, scrim et callout ; masque l’overlay', async () => {
@@ -725,14 +723,15 @@ describe('spotlight (startSpot/endSpot)', () => {
     instance.open();
     instance.go(1);
     document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
+    await new Promise((r) => setTimeout(r, 1600));
 
     expect(target.classList.contains('ptuto-spot-target')).toBe(true);
     expect(document.querySelector('.ptuto-spot-scrim')).not.toBeNull();
     expect(document.querySelector('.ptuto-spot-callout')).not.toBeNull();
     expect((document.querySelector('.ptuto-overlay') as HTMLElement).style.display).toBe('none');
 
-    // "Reprendre le tutoriel" referme le spot et réaffiche l'overlay
-    document.querySelector<HTMLButtonElement>('.ptuto-spot-callout button')?.click();
+    // « Sommaire » referme le spot et réaffiche l'overlay
+    document.querySelector<HTMLButtonElement>('.ptuto-spot-callout [data-tour="toc"]')?.click();
     expect(target.classList.contains('ptuto-spot-target')).toBe(false);
     expect(document.querySelector('.ptuto-spot-scrim')).toBeNull();
     expect(document.querySelector('.ptuto-spot-callout')).toBeNull();
@@ -742,17 +741,17 @@ describe('spotlight (startSpot/endSpot)', () => {
 });
 
 describe('intégration avec les jeux de données réels (P1.A4)', () => {
-  it('monte les données OI (59 steps attendus, cf. docs/SPEC-CONTRATS.md §1.2 ; +1 étape panneau Calques ; +1 étape modes d\'action adversaire)', async () => {
+  it('monte les données OI (71 étapes, une par élément désigné)', async () => {
     const { oiTutoData } = await import('@oi/tuto-data');
     const PocheTuto = await freshPocheTuto();
-    const instance = PocheTuto.mount({ appId: 'oi', appName: 'OI - ADI', data: oiTutoData })!;
+    const instance = PocheTuto.mount({ appId: 'oi', appName: 'OI - Gendarmerie Nationale', data: oiTutoData })!;
     expect(instance.chapters).toHaveLength(8);
-    expect(instance.flat).toHaveLength(59);
+    expect(instance.flat).toHaveLength(71);
     instance.open();
     expect(document.querySelector('.ptuto-step-title')?.textContent).toBeTruthy();
   });
 
-  it('monte les données PC-Tac (81 steps — chapitres Tableau de bord supprimés ; +2 étapes couches IGN ; +1 étape panneau Calques ; +1 étape nom de dessin déplaçable ; +1 chapitre Traces GPX de 10 étapes ; C10 : +1 étape point photo, +2 étapes suivi, −1 étape QR ; RC : +3 étapes main courante, +2 étapes fiches, +1 étape bandeaux ; décision 45 : +1 étape étoile)', async () => {
+  it('monte les données PC-Tac (67 étapes, une par élément désigné)', async () => {
     const { pctacTutoData } = await import('@pctac/tuto-data');
     const PocheTuto = await freshPocheTuto();
     const instance = PocheTuto.mount({
@@ -761,7 +760,7 @@ describe('intégration avec les jeux de données réels (P1.A4)', () => {
       data: pctacTutoData(),
     })!;
     expect(instance.chapters).toHaveLength(8);
-    expect(instance.flat).toHaveLength(81);
+    expect(instance.flat).toHaveLength(67);
     instance.open();
     expect(document.querySelector('.ptuto-step-title')?.textContent).toBeTruthy();
   });
@@ -783,5 +782,145 @@ describe('showNote', () => {
 
     vi.advanceTimersByTime(5200);
     expect(document.querySelector('.ptuto-note')).toBeNull();
+  });
+});
+
+function makeVisible(node: HTMLElement): void {
+  vi.spyOn(node, 'getBoundingClientRect').mockReturnValue({
+    width: 40, height: 20, top: 10, left: 10, bottom: 30, right: 50, x: 10, y: 10, toJSON() { return {}; },
+  });
+  Object.defineProperty(node, 'offsetParent', { value: document.body, configurable: true });
+}
+
+describe('visite guidée accordée aux apps', () => {
+  it('rend {{icone}} en icône Material dans le titre, le corps et l’astuce, texte échappé', async () => {
+    const PocheTuto = await freshPocheTuto();
+    const data = makeData();
+    data.chapters[0]!.steps[0] = { title: 'Bouton {{map}} Carte', body: 'Touchez {{map}} <b>', terms: [], selector: null, tip: 'Voir {{lock}}' };
+    const instance = PocheTuto.mount(baseConfig({ data }))!;
+    instance.open(0);
+    const ic = '<span class="material-symbols-outlined ptuto-ic" aria-hidden="true">';
+    expect(document.querySelector('.ptuto-step-title')?.innerHTML).toBe(`Bouton ${ic}map</span> Carte`);
+    expect(document.querySelector('.ptuto-step-body')?.innerHTML).toBe(`Touchez ${ic}map</span> &lt;b&gt;`);
+    expect(document.querySelector('.ptuto-tip p')?.innerHTML).toBe(`Voir ${ic}lock</span>`);
+  });
+
+  it('suit le thème de la page : variables de couleur redéfinies sous body.light-mode', async () => {
+    const PocheTuto = await freshPocheTuto();
+    PocheTuto.mount(baseConfig());
+    const css = document.getElementById(STYLE_ID)?.textContent ?? '';
+    expect(css).toContain('body.light-mode');
+    expect(css).toMatch(/\.ptuto-panel\{[^}]*background:var\(--pt-bg\)/);
+  });
+
+  it('ouvre la page voulue (reveal) avant de surligner l’élément désigné', async () => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button id="opener"></button><div id="spot-target"></div>');
+    const target = document.getElementById('spot-target')!;
+    document.getElementById('opener')!.addEventListener('click', () => makeVisible(target));
+    const PocheTuto = await freshPocheTuto();
+    const data = makeData();
+    data.chapters[0]!.steps[1]!.reveal = ['#opener'];
+    const instance = PocheTuto.mount(baseConfig({ data }))!;
+    instance.open(1);
+    document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(target.classList.contains('ptuto-spot-target')).toBe(true);
+  });
+
+  it('reveal attend la fin du clic « Montrer » : un panneau qui se ferme au clic extérieur reste ouvert', async () => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button id="opener"></button><div id="spot-target"></div>');
+    const target = document.getElementById('spot-target')!;
+    const opener = document.getElementById('opener')!;
+    let open = false;
+    opener.addEventListener('click', () => { open = true; makeVisible(target); });
+    document.addEventListener('click', (e) => {
+      if (open && e.target !== opener) { open = false; vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({ width: 0, height: 0, top: 0, left: 0, bottom: 0, right: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect); }
+    });
+    const PocheTuto = await freshPocheTuto();
+    const data = makeData();
+    data.chapters[0]!.steps[1]!.reveal = ['#opener'];
+    const instance = PocheTuto.mount(baseConfig({ data }))!;
+    instance.open(1);
+    document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(open).toBe(true);
+    expect(target.classList.contains('ptuto-spot-target')).toBe(true);
+  });
+
+  it('reveal revérifie après stabilisation : un dock qui se replie après le clic est rouvert', async () => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button id="opener"></button><div id="spot-target"></div>');
+    const target = document.getElementById('spot-target')!;
+    const opener = document.getElementById('opener')!;
+    makeVisible(opener);
+    makeVisible(target);
+    const hide = () => vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({ width: 0, height: 0, top: 0, left: 0, bottom: 0, right: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    document.addEventListener('click', (e) => { if (e.target !== opener) setTimeout(hide, 100); });
+    opener.addEventListener('click', () => makeVisible(target));
+    const PocheTuto = await freshPocheTuto();
+    const data = makeData();
+    data.chapters[0]!.steps[1]!.reveal = ['#opener'];
+    const instance = PocheTuto.mount(baseConfig({ data }))!;
+    instance.open(1);
+    document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(target.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(target.classList.contains('ptuto-spot-target')).toBe(true);
+  });
+
+  it('reveal ne reclique pas un bouton bascule déjà ouvert : il repart du dernier maillon visible', async () => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<button id="tab"></button><button id="toggle"></button><button id="inner"></button><div id="spot-target"></div>');
+    const target = document.getElementById('spot-target')!;
+    const inner = document.getElementById('inner')!;
+    ['tab', 'toggle', 'inner'].forEach((id) => makeVisible(document.getElementById(id)!));
+    const toggleClick = vi.fn();
+    document.getElementById('toggle')!.addEventListener('click', toggleClick);
+    inner.addEventListener('click', () => makeVisible(target));
+    const PocheTuto = await freshPocheTuto();
+    const data = makeData();
+    data.chapters[0]!.steps[1]!.reveal = ['#tab', '#toggle', '#inner'];
+    const instance = PocheTuto.mount(baseConfig({ data }))!;
+    instance.open(1);
+    document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(toggleClick).not.toHaveBeenCalled();
+    expect(target.classList.contains('ptuto-spot-target')).toBe(true);
+  });
+
+  it('sur la page, Suivant passe à l’étape suivante et Sommaire rouvre le panneau', async () => {
+    vi.useFakeTimers();
+    document.body.insertAdjacentHTML('beforeend', '<div id="spot-target"></div>');
+    const target = document.getElementById('spot-target')!;
+    makeVisible(target);
+    const PocheTuto = await freshPocheTuto();
+    const instance = PocheTuto.mount(baseConfig())!;
+    instance.open(1);
+    document.querySelector<HTMLButtonElement>('.ptuto-spotbtn')?.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(target.classList.contains('ptuto-spot-target')).toBe(true);
+    document.querySelector<HTMLButtonElement>('.ptuto-spot-callout [data-tour="next"]')?.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(instance.pos).toBe(2);
+    expect(target.classList.contains('ptuto-spot-target')).toBe(false);
+    expect(document.querySelector('.ptuto-spot-callout')?.textContent).toContain('Étape 2.1');
+    document.querySelector<HTMLButtonElement>('.ptuto-spot-callout [data-tour="prev"]')?.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(target.classList.contains('ptuto-spot-target')).toBe(true);
+    document.querySelector<HTMLButtonElement>('.ptuto-spot-callout [data-tour="toc"]')?.click();
+    expect(document.querySelector('.ptuto-spot-callout')).toBeNull();
+    expect((document.querySelector('.ptuto-overlay') as HTMLElement).style.display).toBe('flex');
+  });
+});
+
+describe('couleurs du panneau', () => {
+  it('aucune variable de couleur ne se définit par elle-même (fond transparent)', async () => {
+    const PocheTuto = await freshPocheTuto();
+    PocheTuto.mount(baseConfig());
+    const css = document.getElementById(STYLE_ID)?.textContent ?? '';
+    for (const m of css.matchAll(/--(pt-[a-z]+):var\(--([a-z-]+)\)/g)) expect(m[2]).not.toBe(m[1]);
+    expect(css).toContain('--pt-bg:#141416');
   });
 });

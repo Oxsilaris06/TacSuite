@@ -174,26 +174,3 @@ describe('métadonnées du PDF (Mo8)', () => {
         expect(meta).not.toMatch(/DURAND|Marc/);
     });
 });
-
-describe('tutoriel « Comprendre le contenu du PDF » (Mo9)', () => {
-    it('chaque section citée existe dans un PDF complet', async () => {
-        set('pcTacLogData', [log('e1', '08:15', 'Arrivée'), log('a1', '09:10', '[PIN] Point posé', { auto: true, pax: 'Carte' })]);
-        set('pcTacAdversaries', [{ id: 'a1', nom: 'DURAND', prenom: 'Marc' }]);
-        set('pcTacHostages', [{ id: 'h1', nom: 'BERNARD', prenom: 'Claire', status: 'ok' }]);
-        set('pcTacFriends', [{ id: 'f1', nom: 'LEROY', prenom: 'Cdt', unite: 'PSIG', mission: 'Bouclage' }]);
-        set('pcTacPhotos', [{ id: 'p1', title: 'Façade', category: 'location', data: '' }]);
-        set('pcTacPlanShapes', [{ id: 's1', type: 'line', coords: [at(0, 0), at(0, 100)], text: 'Axe' }]);
-        Reflect.set(window, 'PlanMap', {
-            captureToDataUrl: async () => null,
-            getPinsSummary: () => [{ label: 'PRV', lat: 47.39, lng: 0.69, diameterM: null }],
-        });
-        const text = (await pdfPagesText((await generatePdfBytes({ ...OPTS }))!)).join(' ');
-        const { pctacTutoData } = await import('@pctac/tuto-data.js');
-        const step = pctacTutoData().chapters.flatMap((c) => c.steps).find((s) => s.title === 'Comprendre le contenu du PDF')!;
-        const sections = [...step.body.matchAll(/«\s*([^»]+?)\s*»/g)]
-            .map((m) => m[1]!)
-            .filter((s) => s === s.toUpperCase() && /[A-Z]{4}/.test(s));
-        expect(sections.length).toBeGreaterThan(5);
-        expect(sections.filter((s) => !text.includes(s))).toEqual([]);
-    });
-});

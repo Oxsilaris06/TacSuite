@@ -43,6 +43,8 @@ export interface TutoStep {
     selector: string | null;
     /** Astuce optionnelle affichée en encart, ou `null`. Mini-markdown accepté. */
     tip: string | null;
+    /** Sélecteurs cliqués dans l'ordre pour amener l'élément à l'écran (page, panneau), jusqu'à ce qu'il soit visible. */
+    reveal?: string[];
 }
 
 /** Un chapitre = un groupe d'étapes. */

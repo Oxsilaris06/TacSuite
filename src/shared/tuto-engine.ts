@@ -68,8 +68,16 @@ function esc(value: unknown): string {
 
 /** Mini-markdown : `**gras**` (le texte est d'abord échappé). */
 function mdBold(value: unknown): string {
-  return esc(value).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return esc(value)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\{\{([a-z0-9_]+)\}\}/g, '<span class="material-symbols-outlined ptuto-ic" aria-hidden="true">$1</span>');
 }
+
+const REVEAL_POLL_MS = 50;
+const REVEAL_TIMEOUT_MS = 1500;
+const REVEAL_SETTLE_MS = 400;
+const REVEAL_ATTEMPTS = 3;
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 function ready(fn: () => void): void {
   if (document.readyState === 'loading') {
@@ -86,12 +94,30 @@ function isVisible(node: HTMLElement | null): boolean {
   return rect.width > 0 && rect.height > 0;
 }
 
+function onTop(node: HTMLElement): boolean {
+  if (typeof document.elementFromPoint !== 'function') return true;
+  let r = node.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
+    node.scrollIntoView({ block: 'center', inline: 'center' });
+    r = node.getBoundingClientRect();
+  }
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !hit || node.contains(hit) || hit.contains(node);
+}
+
+const reachable = (node: HTMLElement | null): node is HTMLElement => isVisible(node) && onTop(node!);
+
 /* -------------------------------------------------------------- styles  */
 
 /** CSS injecté verbatim (tuto-engine.js:61-289) — variables `accent`/`Z` interpolées. */
 function buildCss(accent: string): string {
   return `
 :root{ --ptuto-accent:${accent}; }
+:root{ --pt-bg:#141416; --pt-fg:#f6f6f7; --pt-strong:#fff;
+  --pt-soft:#c9c9cf; --pt-muted:#8a8a91; --pt-ink:255,255,255; --pt-input:rgba(0,0,0,.32); --pt-tip:#e7d9b8; }
+body.light-mode{ --pt-bg:#ffffff; --pt-fg:#17171a; --pt-strong:#000; --pt-soft:#33333a;
+  --pt-muted:#5f5f68; --pt-ink:0,0,0; --pt-input:rgba(0,0,0,.04); --pt-tip:#5a420c; }
+.ptuto-ic{ font-size:1.15em; vertical-align:-0.2em; color:var(--ptuto-accent); }
 .ptuto-overlay, .ptuto-overlay *{ box-sizing:border-box; }
 .ptuto-fab{
   position:fixed; right:18px; bottom:18px; z-index:${Z - 2};
@@ -99,11 +125,11 @@ function buildCss(accent: string): string {
   padding:10px 16px 10px 12px; border:none; border-radius:9999px;
   background:linear-gradient(135deg,var(--ptuto-accent),#7c6ce0);
   color:#fff; font:600 14px/1 'Inter',system-ui,sans-serif; letter-spacing:.2px;
-  cursor:pointer; box-shadow:0 6px 22px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08) inset;
+  cursor:pointer; box-shadow:0 6px 22px rgba(0,0,0,.45), 0 0 0 1px rgba(var(--pt-ink),.08) inset;
   transition:transform .15s ease, box-shadow .15s ease, filter .15s ease;
 }
 .ptuto-fab:hover{ transform:translateY(-2px); filter:brightness(1.06);
-  box-shadow:0 10px 28px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.14) inset; }
+  box-shadow:0 10px 28px rgba(0,0,0,.55), 0 0 0 1px rgba(var(--pt-ink),.14) inset; }
 .ptuto-fab .material-symbols-outlined{ font-size:20px; }
 .ptuto-fab.ptuto-pulse{ animation:ptuto-pulse 2.4s ease-in-out 3; }
 @keyframes ptuto-pulse{
@@ -123,8 +149,8 @@ function buildCss(accent: string): string {
 .ptuto-panel{
   width:min(1080px,94vw); height:min(760px,92vh);
   display:flex; flex-direction:column; overflow:hidden;
-  background:#141416; color:#f6f6f7;
-  border:1px solid rgba(255,255,255,.10); border-radius:18px;
+  background:var(--pt-bg); color:var(--pt-fg);
+  border:1px solid rgba(var(--pt-ink),.10); border-radius:18px;
   box-shadow:0 30px 90px rgba(0,0,0,.6);
   transform:translateY(10px) scale(.99); transition:transform .18s ease;
 }
@@ -132,8 +158,8 @@ function buildCss(accent: string): string {
 
 .ptuto-head{
   display:flex; align-items:center; gap:12px; flex:0 0 auto;
-  padding:14px 16px 12px; border-bottom:1px solid rgba(255,255,255,.06);
-  background:linear-gradient(180deg,rgba(255,255,255,.03),transparent);
+  padding:14px 16px 12px; border-bottom:1px solid rgba(var(--pt-ink),.06);
+  background:linear-gradient(180deg,rgba(var(--pt-ink),.03),transparent);
 }
 .ptuto-head .ptuto-badge{
   width:36px; height:36px; border-radius:10px; flex:0 0 auto;
@@ -143,59 +169,59 @@ function buildCss(accent: string): string {
 .ptuto-head .ptuto-htxt{ min-width:0; flex:1; }
 .ptuto-head h2{ margin:0; font:700 15px/1.2 'Inter',sans-serif;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ptuto-head .ptuto-sub{ margin:2px 0 0; font-size:12px; color:#8a8a91;
+.ptuto-head .ptuto-sub{ margin:2px 0 0; font-size:12px; color:var(--pt-muted);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ptuto-x{ flex:0 0 auto; background:none; border:none; color:#b6b6bc; cursor:pointer;
+.ptuto-x{ flex:0 0 auto; background:none; border:none; color:var(--pt-soft); cursor:pointer;
   border-radius:8px; width:40px; height:40px; display:grid; place-items:center; }
-.ptuto-x:hover{ background:rgba(255,255,255,.08); color:#fff; }
+.ptuto-x:hover{ background:rgba(var(--pt-ink),.08); color:var(--pt-strong); }
 
 /* barre d'outils : bouton Sommaire (mobile) + recherche unique */
 .ptuto-tools{
   display:flex; align-items:center; gap:10px; flex:0 0 auto;
-  padding:10px 16px; border-bottom:1px solid rgba(255,255,255,.08);
-  background:linear-gradient(180deg,rgba(255,255,255,.02),transparent); }
+  padding:10px 16px; border-bottom:1px solid rgba(var(--pt-ink),.08);
+  background:linear-gradient(180deg,rgba(var(--pt-ink),.02),transparent); }
 .ptuto-menu-btn{
   display:none; align-items:center; gap:6px; flex:0 0 auto; cursor:pointer;
   padding:9px 13px; border-radius:10px; font:600 13px/1 'Inter',sans-serif;
-  border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#f6f6f7; }
-.ptuto-menu-btn:hover{ background:rgba(255,255,255,.10); }
+  border:1px solid rgba(var(--pt-ink),.14); background:rgba(var(--pt-ink),.05); color:var(--pt-fg); }
+.ptuto-menu-btn:hover{ background:rgba(var(--pt-ink),.10); }
 .ptuto-menu-btn .material-symbols-outlined{ font-size:19px; }
 .ptuto-search{
   flex:1; min-width:0; min-height:44px; display:flex; align-items:center; gap:6px;
-  background:rgba(0,0,0,.32); border:1px solid rgba(255,255,255,.08);
+  background:var(--pt-input); border:1px solid rgba(var(--pt-ink),.08);
   border-radius:10px; padding:0 8px 0 12px; transition:border-color .15s ease, box-shadow .15s ease; }
 .ptuto-search:focus-within{ border-color:var(--ptuto-accent);
   box-shadow:0 0 0 3px rgba(79,141,255,.18); }
-.ptuto-search > .material-symbols-outlined{ font-size:19px; color:#8a8a91; flex:0 0 auto; }
+.ptuto-search > .material-symbols-outlined{ font-size:19px; color:var(--pt-muted); flex:0 0 auto; }
 .ptuto-search input{ flex:1; min-width:0; background:none; border:none; outline:none;
-  color:#f6f6f7; font:400 16px/1 'Inter',sans-serif; } /* 16px : évite l'auto-zoom iOS au focus */
-.ptuto-search input::placeholder{ color:#6f6f78; }
+  color:var(--pt-fg); font:400 16px/1 'Inter',sans-serif; } /* 16px : évite l'auto-zoom iOS au focus */
+.ptuto-search input::placeholder{ color:var(--pt-muted); }
 /* Les pages hôtes stylent tous leurs champs (OI : input:not(…)×5, spécificité 0,5,1) :
    la classe répétée garde un seul cadre, celui de .ptuto-search. */
 .ptuto-search .ptuto-q.ptuto-q.ptuto-q.ptuto-q.ptuto-q{ width:auto; height:auto; margin:0; padding:0;
   border:none; border-radius:0; background:none; box-shadow:none; }
 .ptuto-search-clear{ display:none; flex:0 0 auto; width:36px; align-self:stretch; padding:0;
-  background:none; border:none; color:#8a8a91; cursor:pointer; border-radius:8px;
+  background:none; border:none; color:var(--pt-muted); cursor:pointer; border-radius:8px;
   align-items:center; justify-content:center; }
-.ptuto-search-clear:hover{ color:#fff; background:rgba(255,255,255,.08); }
+.ptuto-search-clear:hover{ color:var(--pt-strong); background:rgba(var(--pt-ink),.08); }
 .ptuto-search-clear .material-symbols-outlined{ font-size:18px; display:block; }
 .ptuto-search.has-text .ptuto-search-clear{ display:inline-flex; }
 
 .ptuto-body{ flex:1; position:relative; display:grid; grid-template-columns:260px 1fr; min-height:0; }
-.ptuto-toc{ border-right:1px solid rgba(255,255,255,.08); overflow:auto;
-  overscroll-behavior:contain; padding:10px; background:#141416; -webkit-overflow-scrolling:touch; }
+.ptuto-toc{ border-right:1px solid rgba(var(--pt-ink),.08); overflow:auto;
+  overscroll-behavior:contain; padding:10px; background:var(--pt-bg); -webkit-overflow-scrolling:touch; }
 .ptuto-toc-scrim{ display:none; }
 .ptuto-toc-item{
   display:flex; align-items:center; gap:10px; width:100%;
   padding:10px; border-radius:10px; border:none; background:none; cursor:pointer;
-  color:#b6b6bc; text-align:left; font:500 13px/1.3 'Inter',sans-serif; }
-.ptuto-toc-item:hover{ background:rgba(255,255,255,.05); color:#f6f6f7; }
-.ptuto-toc-item.ptuto-active{ background:rgba(79,141,255,.14); color:#fff;
+  color:var(--pt-soft); text-align:left; font:500 13px/1.3 'Inter',sans-serif; }
+.ptuto-toc-item:hover{ background:rgba(var(--pt-ink),.05); color:var(--pt-fg); }
+.ptuto-toc-item.ptuto-active{ background:rgba(79,141,255,.14); color:var(--pt-strong);
   box-shadow:inset 2px 0 0 var(--ptuto-accent); }
 .ptuto-toc-item .material-symbols-outlined{ font-size:20px; color:var(--ptuto-accent); flex:0 0 auto; }
 .ptuto-toc-title{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ptuto-toc-item .ptuto-toc-meta{ flex:0 0 auto; min-width:20px; text-align:right;
-  font-size:11px; color:#8a8a91; }
+  font-size:11px; color:var(--pt-muted); }
 .ptuto-toc-item .ptuto-done{ color:#2ecf91; font-size:16px; }
 
 .ptuto-main{ overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
@@ -203,7 +229,7 @@ function buildCss(accent: string): string {
 .ptuto-chap-head{ display:flex; align-items:center; gap:12px; margin-bottom:4px; }
 .ptuto-chap-head .material-symbols-outlined{ font-size:26px; color:var(--ptuto-accent); }
 .ptuto-chap-head h3{ margin:0; font:700 18px/1.2 'Inter',sans-serif; }
-.ptuto-chap-summary{ margin:0 0 18px; color:#8a8a91; font-size:13px; }
+.ptuto-chap-summary{ margin:0 0 18px; color:var(--pt-muted); font-size:13px; }
 
 .ptuto-step-kicker{ font:600 11px/1 'Inter',sans-serif; letter-spacing:.8px;
   text-transform:uppercase; color:var(--ptuto-accent); margin-bottom:8px; }
@@ -211,8 +237,8 @@ function buildCss(accent: string): string {
 /* titres de la page hôte (OI : h2 en capitales, barre bleue, soulignement) neutralisés */
 .ptuto-panel h2{ display:block; border:none; padding:0; text-transform:none; letter-spacing:normal; }
 .ptuto-panel h2::before{ content:none; }
-.ptuto-step-body{ margin:0 0 16px; font-size:15px; line-height:1.6; color:#dcdce0; }
-.ptuto-step-body strong{ color:#fff; }
+.ptuto-step-body{ margin:0 0 16px; font-size:15px; line-height:1.6; color:var(--pt-soft); }
+.ptuto-step-body strong{ color:var(--pt-strong); }
 
 /* item du Tuto intégré dans le dock : hérite du style .dock-menu-item de la page ;
    on ajoute seulement un pulse d'invitation à la première visite. */
@@ -227,13 +253,13 @@ function buildCss(accent: string): string {
   padding:12px 14px; border-radius:12px;
   background:rgba(240,181,62,.08); border:1px solid rgba(240,181,62,.28); }
 .ptuto-tip .material-symbols-outlined{ color:#f0b53e; font-size:20px; flex:0 0 auto; }
-.ptuto-tip p{ margin:0; font-size:13.5px; line-height:1.55; color:#e7d9b8; }
+.ptuto-tip p{ margin:0; font-size:13.5px; line-height:1.55; color:var(--pt-tip); }
 
 .ptuto-spotbtn{
   align-self:flex-start; display:inline-flex; align-items:center; gap:7px;
   margin-top:2px; padding:9px 15px; border-radius:10px; cursor:pointer;
-  background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.16);
-  color:#f6f6f7; font:600 13px/1 'Inter',sans-serif; }
+  background:rgba(var(--pt-ink),.05); border:1px solid rgba(var(--pt-ink),.16);
+  color:var(--pt-fg); font:600 13px/1 'Inter',sans-serif; }
 .ptuto-spotbtn:hover{ background:rgba(79,141,255,.16); border-color:var(--ptuto-accent); }
 .ptuto-spotbtn .material-symbols-outlined{ font-size:18px; color:var(--ptuto-accent); }
 .ptuto-note{ margin-top:6px; font-size:12.5px; color:#f0b53e; }
@@ -241,19 +267,19 @@ function buildCss(accent: string): string {
 .ptuto-foot{
   display:flex; flex-direction:column; gap:11px; flex:0 0 auto;
   padding:12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top:1px solid rgba(255,255,255,.08);
-  background:linear-gradient(0deg,rgba(255,255,255,.03),transparent); }
-.ptuto-progress{ width:100%; height:6px; border-radius:9999px; background:rgba(255,255,255,.08); overflow:hidden; }
+  border-top:1px solid rgba(var(--pt-ink),.08);
+  background:linear-gradient(0deg,rgba(var(--pt-ink),.03),transparent); }
+.ptuto-progress{ width:100%; height:6px; border-radius:9999px; background:rgba(var(--pt-ink),.08); overflow:hidden; }
 .ptuto-progress > i{ display:block; height:100%; width:0;
   background:linear-gradient(90deg,var(--ptuto-accent),#7c6ce0); transition:width .25s ease; }
 .ptuto-foot-row{ display:flex; align-items:center; gap:12px; }
-.ptuto-count{ flex:0 0 auto; font:600 12px/1 'JetBrains Mono',monospace; color:#8a8a91; }
+.ptuto-count{ flex:0 0 auto; font:600 12px/1 'JetBrains Mono',monospace; color:var(--pt-muted); }
 .ptuto-nav{ display:flex; gap:8px; margin-left:auto; }
 .ptuto-nav button{
   display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer;
   padding:10px 16px; border-radius:10px; font:600 13px/1 'Inter',sans-serif;
-  border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05); color:#f6f6f7; }
-.ptuto-nav button:hover{ background:rgba(255,255,255,.10); }
+  border:1px solid rgba(var(--pt-ink),.16); background:rgba(var(--pt-ink),.05); color:var(--pt-fg); }
+.ptuto-nav button:hover{ background:rgba(var(--pt-ink),.10); }
 .ptuto-nav button.ptuto-primary{ background:var(--ptuto-accent); border-color:var(--ptuto-accent); color:#fff; }
 /* cibles tactiles ≥ 44 px (téléphone, tablette, gants) */
 .ptuto-x, .ptuto-menu-btn, .ptuto-toc-item, .ptuto-spotbtn, .ptuto-nav button, .ptuto-spot-callout button{ min-height:44px; }
@@ -272,31 +298,40 @@ function buildCss(accent: string): string {
 /* résultats de recherche */
 .ptuto-results{ padding:6px; }
 .ptuto-result{ display:block; width:100%; text-align:left; cursor:pointer;
-  padding:10px 12px; border-radius:10px; border:none; background:none; color:#dcdce0; }
-.ptuto-result:hover{ background:rgba(255,255,255,.06); }
-.ptuto-result b{ color:#fff; }
-.ptuto-result small{ display:block; color:#8a8a91; font-size:11.5px; margin-top:2px; }
-.ptuto-empty{ padding:30px; text-align:center; color:#8a8a91; font-size:13px; }
+  padding:10px 12px; border-radius:10px; border:none; background:none; color:var(--pt-soft); }
+.ptuto-result:hover{ background:rgba(var(--pt-ink),.06); }
+.ptuto-result b{ color:var(--pt-strong); }
+.ptuto-result small{ display:block; color:var(--pt-muted); font-size:11.5px; margin-top:2px; }
+.ptuto-empty{ padding:30px; text-align:center; color:var(--pt-muted); font-size:13px; }
 
 /* spotlight sur la page */
-.ptuto-spot-target{
-  position:relative; z-index:${Z + 1} !important;
-  outline:3px solid var(--ptuto-accent) !important; outline-offset:3px;
-  border-radius:8px; animation:ptuto-ring 1.3s ease-in-out infinite; }
-@keyframes ptuto-ring{ 0%,100%{ box-shadow:0 0 0 0 rgba(79,141,255,.55);}
+.ptuto-spot-ring{ position:fixed; z-index:${Z + 1}; pointer-events:none; border-radius:10px;
+  border:3px solid var(--ptuto-accent); box-shadow:0 0 0 9999px rgba(6,6,9,.55);
+  transition:top .2s ease, left .2s ease, width .2s ease, height .2s ease; }
+.ptuto-spot-ring::after{ content:''; position:absolute; inset:-3px; border-radius:10px;
+  animation:ptuto-ring 1.3s ease-in-out infinite; }
+@keyframes ptuto-ring{ 0%,100%{ box-shadow:0 0 0 0 rgba(79,141,255,.75);}
   50%{ box-shadow:0 0 0 8px rgba(79,141,255,0);} }
-.ptuto-spot-scrim{ position:fixed; inset:0; z-index:${Z}; background:rgba(6,6,9,.55); }
+.ptuto-spot-scrim{ position:fixed; inset:0; z-index:${Z}; background:transparent; }
+.ptuto-spot-scrim.ptuto-dim{ background:rgba(6,6,9,.55); }
 .ptuto-spot-callout{
-  position:fixed; z-index:${Z + 2}; max-width:320px;
-  background:#141416; color:#f6f6f7; border:1px solid var(--ptuto-accent);
+  position:fixed; z-index:${Z + 2}; width:min(340px,calc(100vw - 16px));
+  background:var(--pt-bg); color:var(--pt-fg); border:1px solid var(--ptuto-accent);
   border-radius:12px; padding:12px 14px; box-shadow:0 16px 44px rgba(0,0,0,.6);
   font-family:'Inter',system-ui,sans-serif; }
 .ptuto-spot-callout .ptuto-sc-k{ font:600 10px/1 'Inter'; letter-spacing:.7px;
   text-transform:uppercase; color:var(--ptuto-accent); }
 .ptuto-spot-callout h4{ margin:5px 0 6px; font:700 15px/1.2 'Inter'; }
-.ptuto-spot-callout p{ margin:0 0 10px; font-size:12.5px; line-height:1.5; color:#c3c3ca; }
-.ptuto-spot-callout button{ cursor:pointer; padding:8px 13px; border-radius:9px;
-  border:none; background:var(--ptuto-accent); color:#fff; font:600 12.5px/1 'Inter'; }
+.ptuto-spot-callout p{ margin:0 0 10px; font-size:12.5px; line-height:1.5; color:var(--pt-soft); }
+.ptuto-spot-callout p{ font-size:13.5px; }
+.ptuto-sc-nav{ display:flex; gap:6px; align-items:center; }
+.ptuto-sc-nav button{ cursor:pointer; display:inline-flex; align-items:center; gap:4px; min-height:36px;
+  padding:7px 11px; border-radius:9px; border:1px solid rgba(var(--pt-ink),.16);
+  background:rgba(var(--pt-ink),.05); color:var(--pt-fg); font:600 12.5px/1 'Inter'; }
+.ptuto-sc-nav button:disabled{ opacity:.4; cursor:default; }
+.ptuto-sc-nav button[data-tour="next"]{ margin-left:auto; background:var(--ptuto-accent);
+  border-color:var(--ptuto-accent); color:#fff; }
+.ptuto-sc-nav .material-symbols-outlined{ font-size:18px; }
 
 /* ---- Mobile / tablette étroite : plein écran, sommaire en tiroir coulissant ---- */
 @media (max-width:720px){
@@ -370,7 +405,8 @@ class Tuto implements PocheTutoInstance {
   private searchWrap!: HTMLDivElement;
   private fab: HTMLElement | null = null;
   private searching = false;
-  private spot: { target: HTMLElement; scrim: HTMLDivElement; callout: HTMLDivElement } | null =
+  private spotFrame = 0;
+  private spot: { target: HTMLElement | null; scrim: HTMLDivElement; callout: HTMLDivElement; ring: HTMLElement | null } | null =
     null;
   private opener: Element | null = null;
 
@@ -821,7 +857,7 @@ class Tuto implements PocheTutoInstance {
     m.appendChild(
       el('div', 'ptuto-step-kicker', 'Étape ' + (f.si + 1) + ' / ' + f.chapter.steps.length),
     );
-    m.appendChild(el('h2', 'ptuto-step-title', esc(step.title)));
+    m.appendChild(el('h2', 'ptuto-step-title', mdBold(step.title)));
     m.appendChild(el('p', 'ptuto-step-body', mdBold(step.body)));
 
     // NB : step.terms n'est plus affiché (repère de cohérence interne) ;
@@ -837,14 +873,14 @@ class Tuto implements PocheTutoInstance {
     }
     if (step.selector) {
       const target = document.querySelector<HTMLElement>(step.selector);
-      if (target) {
+      if (target || step.reveal?.length) {
         const sb = el(
           'button',
           'ptuto-spotbtn',
           '<span class="material-symbols-outlined" aria-hidden="true">my_location</span>Montrer sur la page',
         );
         sb.type = 'button';
-        sb.addEventListener('click', () => this.startSpot(step, target));
+        sb.addEventListener('click', () => void this.startSpot(step));
         m.appendChild(sb);
       }
     }
@@ -912,66 +948,140 @@ class Tuto implements PocheTutoInstance {
     // le TOC reste, pied masqué visuellement inutile -> on garde
   }
 
-  /* --------- spotlight sur la page réelle --------- */
-  private startSpot(step: TutoStep, target: HTMLElement): void {
-    if (!isVisible(target)) {
-      this.showNote(
-        "Cet élément n'est pas visible actuellement — ouvrez d'abord le panneau ou le mode concerné, puis réessayez.",
-      );
-      return;
+  /* --------- visite guidée sur la page réelle --------- */
+  private async reveal(step: TutoStep): Promise<HTMLElement | null> {
+    const find = (): HTMLElement | null =>
+      step.selector ? document.querySelector<HTMLElement>(step.selector) : null;
+    await wait(0);
+    for (let attempt = 0; attempt < REVEAL_ATTEMPTS; attempt++) {
+      await this.runChain(step.reveal ?? [], find);
+      await wait(REVEAL_SETTLE_MS);
+      if (reachable(find())) break;
     }
-    // masque l'overlay sans le détruire
-    this.overlay.classList.remove('ptuto-show');
-    this.overlay.style.display = 'none';
+    const target = find();
+    return isVisible(target) ? target : null;
+  }
 
-    const scrim = el('div', 'ptuto-spot-scrim');
+  private async runChain(chain: string[], find: () => HTMLElement | null): Promise<void> {
+    let from = 0;
+    for (let k = chain.length - 1; k > 0; k--) {
+      if (reachable(document.querySelector<HTMLElement>(chain[k]!))) { from = k; break; }
+    }
+    const links = chain.slice(from);
+    for (let i = 0; i < links.length; i++) {
+      if (reachable(find())) break;
+      document.querySelector<HTMLElement>(links[i]!)?.click();
+      const next = (): HTMLElement | null =>
+        i + 1 < links.length ? document.querySelector<HTMLElement>(links[i + 1]!) : find();
+      for (let t = 0; t < REVEAL_TIMEOUT_MS && !reachable(next()) && !reachable(find()); t += REVEAL_POLL_MS) {
+        await wait(REVEAL_POLL_MS);
+      }
+      await wait(REVEAL_POLL_MS * 2);
+    }
+  }
+
+  private async startSpot(step: TutoStep): Promise<void> {
+    this.overlay.style.display = 'none';
+    const target = await this.reveal(step);
+    this.overlay.classList.remove('ptuto-show');
+    this.showSpot(step, target);
+  }
+
+  private async tourGo(dir: number): Promise<void> {
+    const next = this.pos + dir;
+    if (next < 0 || next >= this.flat.length) return;
+    this.endSpot(false);
+    this.pos = next;
+    this.render();
+    const step = this.flat[next]!.step;
+    const target = step.selector ? await this.reveal(step) : null;
+    this.showSpot(step, target);
+  }
+
+  private showSpot(step: TutoStep, target: HTMLElement | null): void {
+    const scrim = el('div', 'ptuto-spot-scrim' + (target ? '' : ' ptuto-dim'));
     scrim.addEventListener('click', () => this.endSpot(true));
     document.body.appendChild(scrim);
 
-    target.classList.add('ptuto-spot-target');
-    try {
-      target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
-    } catch {
-      // ignoré, comme l'original
+    let ring: HTMLElement | null = null;
+    if (target) {
+      target.classList.add('ptuto-spot-target');
+      try {
+        target.scrollIntoView({ block: 'center', inline: 'center' });
+      } catch {
+        // ignoré, comme l'original
+      }
+      ring = el('div', 'ptuto-spot-ring');
+      document.body.appendChild(ring);
     }
 
+    const f = this.flat[this.pos];
+    const kicker = f ? esc(f.chapter.title) + ' · ' + (this.pos + 1) + ' / ' + this.flat.length : '';
     const callout = el(
       'div',
       'ptuto-spot-callout',
-      '<div class="ptuto-sc-k">' + esc(step.title) + '</div>' + '<p>' + mdBold(step.body) + '</p>',
+      '<div class="ptuto-sc-k">' + kicker + '</div><h4>' + mdBold(step.title) + '</h4><p>' + mdBold(step.body) + '</p>',
     );
-    const back = el('button', null, 'Reprendre le tutoriel');
-    back.type = 'button';
-    back.addEventListener('click', () => this.endSpot(true));
-    callout.appendChild(back);
+    callout.setAttribute('role', 'dialog');
+    const nav = el('div', 'ptuto-sc-nav');
+    const mk = (key: string, html: string, label: string, fn: () => void): void => {
+      const b = el('button', null, html);
+      b.type = 'button';
+      b.dataset.tour = key;
+      b.setAttribute('aria-label', label);
+      b.addEventListener('click', fn);
+      nav.appendChild(b);
+    };
+    mk('prev', '<span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>', 'Élément précédent', () => void this.tourGo(-1));
+    mk('toc', '<span class="material-symbols-outlined" aria-hidden="true">menu_book</span>Sommaire', 'Revenir au tutoriel', () => this.endSpot(true));
+    const last = this.pos >= this.flat.length - 1;
+    mk('next', last ? 'Terminer' : 'Suivant<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>', last ? 'Terminer le tutoriel' : 'Élément suivant', () => {
+      if (last) { this.endSpot(false); this.close(); } else void this.tourGo(1);
+    });
+    (nav.firstChild as HTMLButtonElement).disabled = this.pos === 0;
+    callout.appendChild(nav);
     document.body.appendChild(callout);
 
-    // positionne le callout près de la cible
-    requestAnimationFrame(() => {
-      const r = target.getBoundingClientRect();
+    const place = (): void => {
+      if (!this.spot) return;
       const cw = callout.offsetWidth;
       const chh = callout.offsetHeight;
-      let top = r.bottom + 12;
-      let left = r.left;
-      if (top + chh > window.innerHeight - 8) top = Math.max(8, r.top - chh - 12);
-      if (left + cw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - cw - 8);
+      if (!target || !ring) {
+        callout.style.top = Math.max(8, (window.innerHeight - chh) / 2) + 'px';
+        callout.style.left = Math.max(8, (window.innerWidth - cw) / 2) + 'px';
+        return;
+      }
+      const r = target.getBoundingClientRect();
+      ring.style.top = r.top - 6 + 'px';
+      ring.style.left = r.left - 6 + 'px';
+      ring.style.width = r.width + 12 + 'px';
+      ring.style.height = r.height + 12 + 'px';
+      let top = r.bottom + 14;
+      if (top + chh > window.innerHeight - 8) top = r.top - chh - 14;
+      if (top < 8) top = Math.max(8, window.innerHeight - chh - 8);
+      const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - cw - 8));
       callout.style.top = top + 'px';
       callout.style.left = left + 'px';
-    });
-
-    this.spot = { target, scrim, callout };
+      this.spotFrame = requestAnimationFrame(place);
+    };
+    this.spot = { target, scrim, callout, ring };
+    requestAnimationFrame(place);
+    nav.querySelector<HTMLButtonElement>('[data-tour="next"]')?.focus();
   }
 
   private endSpot(reopen: boolean): void {
     if (!this.spot) return;
-    this.spot.target.classList.remove('ptuto-spot-target');
-    if (this.spot.scrim.parentNode) this.spot.scrim.parentNode.removeChild(this.spot.scrim);
-    if (this.spot.callout.parentNode) this.spot.callout.parentNode.removeChild(this.spot.callout);
+    cancelAnimationFrame(this.spotFrame);
+    this.spot.target?.classList.remove('ptuto-spot-target');
+    this.spot.scrim.remove();
+    this.spot.callout.remove();
+    this.spot.ring?.remove();
     this.spot = null;
     if (reopen) {
       this.overlay.style.display = 'flex';
       void this.overlay.offsetWidth;
       this.overlay.classList.add('ptuto-show');
+      this.render();
     }
   }
 

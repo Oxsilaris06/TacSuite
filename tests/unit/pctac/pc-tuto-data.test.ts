@@ -88,7 +88,8 @@ function quotedLabels(body: string): string[] {
  * exister dans le balisage ou le tutoriel ne pas le citer.
  */
 const CODE_CREATED_SELECTORS: Record<string, string> = {
-    // (aucun pour l'instant : tout sélecteur cité doit exister dans index.html)
+    '#tab-view-main-courante': "main.ts : btn.id = 'tab-' + viewId",
+    '#tab-view-otages': "main.ts : btn.id = 'tab-' + viewId",
 };
 
 function allSteps(data: TutoData): Array<{ chapter: string; step: string; body: string; selector: string | null; terms: string[] }> {
