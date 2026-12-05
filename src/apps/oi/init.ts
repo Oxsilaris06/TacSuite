@@ -42,9 +42,9 @@ export const DEFAULTS: OiDefaults = {
         effraction: `SOUTENIR L'ÉLÉMENT D'INTERVENTION\nL'objectif premier de la cellule est d'effectuer une effraction rapide et sécurisée sur la porte principale façade ALPHA afin de permettre la progression fluide de l'équipe d'assaut. En mesure de se rearticuler sur ordre.`,
     },
     cat: {
-        moicp: `- Si décelé, dynamiser jusqu'au domicile.\n- Si présence tierce personne lors de la progression, contrôler.\n- Si fuite, CR direction fuite + interpellation.\n- Si rébellion, usage du strict niveau de force nécessaire.\n- Si retranchement, CR + réarticulation pour fixer l'adversaire.`,
-        zmspcp: `- Compte rendu de mise en place.\n- Renseigner régulièrement.\n- Si décelé, CR.\n- Si fuite, CR direction fuite + interpellation si rapport de force favorable.\n- Si rébellion, usage du strict minimum de force nécessaire.\n- Si retranchement, CR + réarticulation pour fixer l'adversaire.`,
-        generales: `- Pas d'initiative individuelle hors cadre légitime défense.\n- Discipline radio stricte.\n- CR systématique de tout changement de situation.`,
+        moicp: `- Si décelé, dynamiser jusqu'au domicile.\n- Si présence tierce personne lors de la progression, contrôler.`,
+        zmspcp: `- Compte rendu de mise en place.\n- Si décelé, CR.`,
+        generales: `- Si fuite, CR direction fuite + interpellation.\n- Si rébellion, usage du strict niveau de force nécessaire.\n- Si retranchement, CR + réarticulation pour fixer l'adversaire.`,
     },
 };
 
