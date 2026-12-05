@@ -87,6 +87,10 @@ import type {
 import { annotationHost } from '@shared/annotation-host.js';
 import { oiState } from '@oi/state.js';
 import { confirmDialog, promptDialog, toast } from '@shared/feedback.js';
+import { esc } from '@shared/ui-platform.js';
+import { groupMembersForPicker } from '@oi/member-sort.js';
+import { roleIconHtml } from '@oi/role-icon.js';
+import { clampZoom, zoomAt, type ZoomView } from '@oi/annot-zoom.js';
 
 // ---------------------------------------------------------------------------
 // Écart de contrat (cf. en-tête) — vue élargie locale, en lecture ET écriture.
@@ -141,6 +145,8 @@ function withBounds(a: OiAnnotation): OiAnnotationWithBounds {
 let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 const LONG_PRESS_DURATION = 500; // ms
 let currentAnnotationZoom = 1.0;
+let annotationPanX = 0;
+let annotationPanY = 0;
 
 // ===== Historique annotation — undo / redo (Lot B1) =====
 let annotationHistory: string[] = [];
@@ -715,7 +721,7 @@ function setActiveTool(toolId: OiAnnotationTool): void {
 
         // Sur mobile, l'outil 'move' autorise le zoom/pan natif
         if (window.innerWidth <= 768) {
-            canvas.style.touchAction = toolId === 'move' ? 'manipulation' : 'none';
+            canvas.style.touchAction = 'none';
         } else {
             canvas.style.touchAction = 'none';
         }
@@ -896,6 +902,8 @@ function resetZoom(): void {
     const fitScale = Math.min(scaleW, scaleH, 1.0); // Pas plus de 100% par défaut
 
     currentAnnotationZoom = fitScale;
+    annotationPanX = 0;
+    annotationPanY = 0;
     applyCanvasTransform();
 
     // S'assurer que les dimensions de rendu CSS correspondent à l'image
@@ -907,14 +915,75 @@ function resetZoom(): void {
 }
 
 function changeZoom(delta: number): void {
-    currentAnnotationZoom = Math.max(0.1, Math.min(5, currentAnnotationZoom + delta));
+    setZoomView(zoomAt(zoomView(), clampZoom(currentAnnotationZoom + delta) / currentAnnotationZoom, 0, 0));
+}
+
+function zoomView(): ZoomView {
+    return { z: currentAnnotationZoom, tx: annotationPanX, ty: annotationPanY };
+}
+
+function setZoomView(v: ZoomView): void {
+    currentAnnotationZoom = v.z;
+    annotationPanX = v.tx;
+    annotationPanY = v.ty;
     applyCanvasTransform();
+    redrawCanvas();
+}
+
+function zoomAroundClient(factor: number, clientX: number, clientY: number): void {
+    const container = document.querySelector('.annotation-canvas-container');
+    if (!container) return;
+    const r = container.getBoundingClientRect();
+    setZoomView(zoomAt(zoomView(), factor, clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2)));
+}
+
+function panBy(dx: number, dy: number): void {
+    setZoomView({ z: currentAnnotationZoom, tx: annotationPanX + dx, ty: annotationPanY + dy });
+}
+
+let pinch: { dist: number; mx: number; my: number } | null = null;
+
+function touchPair(e: TouchEvent): { dist: number; mx: number; my: number } | null {
+    const a = e.touches[0];
+    const b = e.touches[1];
+    if (!a || !b) return null;
+    return { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 };
+}
+
+function wireAnnotationZoom(): void {
+    const container = document.querySelector<HTMLElement>('.annotation-canvas-container');
+    if (!container) return;
+    container.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (e.ctrlKey) zoomAroundClient(Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+        else panBy(-e.deltaX, -e.deltaY);
+    }, { passive: false });
+    container.addEventListener('touchstart', (e) => {
+        pinch = e.touches.length === 2 ? touchPair(e) : null;
+    }, { passive: true });
+    container.addEventListener('touchmove', (e) => {
+        if (!pinch || e.touches.length !== 2) return;
+        const now = touchPair(e);
+        if (!now || pinch.dist <= 0) return;
+        e.preventDefault();
+        panBy(now.mx - pinch.mx, now.my - pinch.my);
+        zoomAroundClient(now.dist / pinch.dist, now.mx, now.my);
+        pinch = now;
+    }, { passive: false });
+    container.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinch = null;
+    });
+    const r = (): DOMRect | undefined => container.getBoundingClientRect();
+    const center = (f: number): void => { const b = r(); if (b) zoomAroundClient(f, b.left + b.width / 2, b.top + b.height / 2); };
+    document.getElementById('annotation_zoom_in')?.addEventListener('click', () => center(1.25));
+    document.getElementById('annotation_zoom_out')?.addEventListener('click', () => center(0.8));
+    document.getElementById('annotation_zoom_fit')?.addEventListener('click', () => resetZoom());
 }
 
 function applyCanvasTransform(): void {
     const canvas = oiState.canvas;
     if (canvas) {
-        canvas.style.transform = `scale(${currentAnnotationZoom})`;
+        canvas.style.transform = `translate(${annotationPanX}px, ${annotationPanY}px) scale(${currentAnnotationZoom})`;
     }
 }
 
@@ -1746,44 +1815,45 @@ window.populateMemberCanvasModal = function (x: number, y: number): void {
     if (validBtns.length === 0) {
         listContainer.innerHTML = '<p style="color:var(--text-muted)">Aucun membre configuré.</p>';
     } else {
-        validBtns.forEach((btn) => {
-            const tri = btn.dataset.trigramme;
-            // dessin.js:1114 — l'original ne re-vérifie pas ici (déjà filtré par
-            // .filter() ci-dessus ; TS ne propage pas ce narrowing au callback
-            // .forEach) ; jamais pris en défaut en pratique.
-            if (!tri) return;
-            const fonc = btn.dataset.fonction && btn.dataset.fonction !== 'Sans' ? ` - ${btn.dataset.fonction}` : '';
-            const button = document.createElement('button');
-            button.className = 'add-btn';
-            button.style.background = 'var(--bg-container)';
-            button.style.color = 'var(--text-primary)';
-            button.style.border = '1px solid var(--border-color)';
-            button.textContent = tri + fonc;
-            button.onclick = () => {
-                const modalCanvas = document.getElementById('memberSelectionModalCanvas') as HTMLDialogElement | null;
-                // dessin.js:1123 — l'original appelle `.close()` sans garde
-                // (élément statique de 4.html) ; `!` interdit ⇒ garde ajoutée.
-                if (modalCanvas) modalCanvas.close();
-                // Taille un peu plus petite par défaut pour les puces membres
-                const sizeEl = document.getElementById('text_size_edit') as HTMLInputElement | null;
-                const size = sizeEl ? parseInt(sizeEl.value, 10) : 20;
-                pushAnnotationHistory();
-                annotationHost.annotations.push({
-                    id: Date.now() + Math.random(),
-                    type: 'member',
-                    x,
-                    y,
-                    text: tri,
-                    color: oiState.currentAnnotationColor,
-                    rotation: 0,
-                    size,
-                });
-                redrawCanvas();
-                annotationHost.syncDom(); // Optionnel : Déclencher manuellement saveFormData si nécessaire
-                // Remettre l'outil sur deplacement
-                setActiveTool('move');
-            };
-            listContainer.appendChild(button);
+        const members = validBtns.map((btn) => ({ trigramme: btn.dataset.trigramme ?? '', cellule: btn.dataset.cellule, fonction: btn.dataset.fonction }));
+        groupMembersForPicker(members).forEach((group) => {
+            const heading = document.createElement('h3');
+            heading.className = 'member-picker-heading';
+            heading.textContent = group.label;
+            listContainer.appendChild(heading);
+            group.members.forEach((member) => {
+                const tri = member.trigramme;
+                const fonc = member.fonction && member.fonction !== 'Sans' ? member.fonction : '';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'add-btn member-picker-btn';
+                button.innerHTML = `${roleIconHtml(member.fonction ?? '', member.cellule ?? '')}<span class="member-picker-tri">${esc(tri)}</span>${fonc ? `<span class="member-picker-fn">${esc(fonc)}</span>` : ''}`;
+                button.onclick = () => {
+                    const modalCanvas = document.getElementById('memberSelectionModalCanvas') as HTMLDialogElement | null;
+                    // dessin.js:1123 — l'original appelle `.close()` sans garde
+                    // (élément statique de 4.html) ; `!` interdit ⇒ garde ajoutée.
+                    if (modalCanvas) modalCanvas.close();
+                    // Taille un peu plus petite par défaut pour les puces membres
+                    const sizeEl = document.getElementById('text_size_edit') as HTMLInputElement | null;
+                    const size = sizeEl ? parseInt(sizeEl.value, 10) : 20;
+                    pushAnnotationHistory();
+                    annotationHost.annotations.push({
+                        id: Date.now() + Math.random(),
+                        type: 'member',
+                        x,
+                        y,
+                        text: tri,
+                        color: oiState.currentAnnotationColor,
+                        rotation: 0,
+                        size,
+                    });
+                    redrawCanvas();
+                    annotationHost.syncDom(); // Optionnel : Déclencher manuellement saveFormData si nécessaire
+                    // Remettre l'outil sur deplacement
+                    setActiveTool('move');
+                };
+                listContainer.appendChild(button);
+            });
         });
     }
     const modalCanvas = document.getElementById('memberSelectionModalCanvas') as HTMLDialogElement | null;
@@ -1868,6 +1938,7 @@ function initAnnotationWorkspace(): void {
     canvas.addEventListener('touchstart', safeAnnot(handleDrawStart, 'drawStart'), { passive: false });
     canvas.addEventListener('touchmove', safeAnnot(handleDrawMove, 'drawMove'), { passive: false });
     canvas.addEventListener('touchend', safeAnnot(handleDrawEnd, 'drawEnd'));
+    wireAnnotationZoom();
 
     const drawingTools = ['tool_move', 'tool_location', 'tool_arrow', 'tool_box', 'tool_text', 'tool_member'];
     drawingTools.forEach((id) => {

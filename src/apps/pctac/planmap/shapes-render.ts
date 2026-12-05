@@ -116,14 +116,11 @@ export const ShapesRenderMethods = {
                     });
                 }
             } else if (s.type === 'measure') {
-                // Mesure persistée : polyligne d'annotation. PAS de shapeId → non
-                // sélectionnable (les étiquettes/le tracé sont en lecture seule ;
-                // suppression via Effacer ou Annuler). Réutilise la même couche ligne.
                 if (Array.isArray(s.coords) && s.coords.length >= 2) {
                     features.push({
                         type: 'Feature', id: s.id,
                         geometry: { type: 'LineString', coordinates: s.coords },
-                        properties: { color: s.color || '#22d3ee', strokeWidth: s.strokeWidth || 3 },
+                        properties: { color: s.color || '#22d3ee', strokeWidth: s.strokeWidth || 3, shapeId: s.id },
                     });
                 }
             } else if (s.type === 'measure-rings') {

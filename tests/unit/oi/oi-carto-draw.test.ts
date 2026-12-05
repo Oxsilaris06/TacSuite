@@ -71,6 +71,10 @@ function makeFakeState(map: FakeMap | null): OICartoInternal {
         _loadShapes: vi.fn((): OiCartoShape[] => shapesStore),
         _saveShapes: vi.fn((list: readonly OiCartoShape[]) => { shapesStore = [...list]; }),
         _hideHint: vi.fn(),
+        _updateLockButton: vi.fn(),
+        _renderDiameters: vi.fn(),
+        _toggleGlobalLock: vi.fn(),
+        _toggleGlobalDiameter: vi.fn(),
         _bindShapeEditGestures: vi.fn(),
         _selectShape: vi.fn(),
         drawPrecisionMode: false,
@@ -400,6 +404,20 @@ describe('_handleDrawDown / _handleDrawMove / _handleDrawUp — cycle complet do
         expect(shape.type).toBe('line');
         expect(shape.color).toBe(state.drawColor);
         expect(shape.coords).toEqual([[2.0, 48.0], [2.01, 48.01]]);
+    });
+
+    it('outil "freehand" : chaque déplacement ajoute un point, up produit un trait à tous les points', () => {
+        const map = makeFakeMap();
+        const state = makeFakeState(map);
+        state._setTool('freehand');
+        state._handleDrawDown({ lngLat: { lng: 2.0, lat: 48.0 } } as unknown as MapMouseEvent);
+        state._handleDrawMove({ lngLat: { lng: 2.01, lat: 48.0 } } as unknown as MapMouseEvent);
+        state._handleDrawMove({ lngLat: { lng: 2.02, lat: 48.01 } } as unknown as MapMouseEvent);
+        const finishSpy = vi.spyOn(state, '_finishShape');
+        state._handleDrawUp({ lngLat: { lng: 2.03, lat: 48.02 } } as unknown as MapMouseEvent);
+        const shape = finishSpy.mock.calls[0]?.[0] as OiCartoShape;
+        expect(shape.type).toBe('line');
+        expect(shape.coords).toEqual([[2.0, 48.0], [2.01, 48.0], [2.02, 48.01], [2.03, 48.02]]);
     });
 
     it('_finishShape appelle _pushHistory puis _saveShapes puis _renderShapes puis _refreshUndoRedoButtons (ordre)', () => {

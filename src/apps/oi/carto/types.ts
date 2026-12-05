@@ -123,12 +123,13 @@ export interface OiCartoPhotoTarget {
 }
 
 /** Les 3 outils de tracé (oi_cartographie.js:278, `data-tool` des `.oi-carto-draw-btn`). */
-export type OiCartoDrawTool = 'line' | 'rectangle' | 'circle' | 'text' | 'measure';
+export type OiCartoDrawTool = 'freehand' | 'line' | 'rectangle' | 'circle' | 'text' | 'measure';
 
 /** État temporaire pendant un tracé (`_handleDrawDown`/`_handleDrawMove`, oi_cartographie.js:1442,1448). */
 export interface OiCartoDrawState {
     start: LngLatTuple;
     current: LngLatTuple;
+    points?: LngLatTuple[];
 }
 
 /** Type d'une forme persistée (oi_cartographie.js:1482-1486). `'text'` : hors littéral
@@ -520,6 +521,9 @@ export interface OICartoInternal extends OICartoContract {
     _measureLabelMarkers: Marker[];
     /** HTML markers des étiquettes des mesures/anneaux persistés. */
     _committedMeasureMarkers: Marker[];
+    _planLocked: boolean;
+    _diameterGlobal: boolean;
+    _diameterMarkers: Marker[];
     /** Barre flottante de contrôle (Annuler dernier / Terminer / Quitter). */
     _measureControls: HTMLDivElement | null;
     _measureUndoBtn: HTMLButtonElement | null;
@@ -540,6 +544,10 @@ export interface OICartoInternal extends OICartoContract {
     _addEngagementRings(center?: LngLatTuple): void;
     /** Étiquettes des mesures/anneaux persistés (rejouée à chaque `_renderShapes`, cf. rapport de câblage). */
     _renderCommittedMeasures(): void;
+    _toggleGlobalLock(): void;
+    _updateLockButton(): void;
+    _toggleGlobalDiameter(): void;
+    _renderDiameters(): void;
     /** Crée la source/couche GeoJSON dédiée à la preview de mesure (idempotent). Cf. rapport de câblage. */
     _initMeasureLayers(): void;
 

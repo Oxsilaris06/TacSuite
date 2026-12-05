@@ -54,7 +54,7 @@ if (!window.PocheTuto || !window.PocheTuto.mount) {
 } else {
     window.PocheTuto.mount({
         appId: 'pctac',
-        appName: 'PC Tac',
+        appName: 'PC-Tac - Gendarmerie Nationale',
         accent: '#4f8dff',
         buttonLabel: 'Tuto',
         // Le bouton s'intègre dans le dock flottant natif de la page (#dockMenu).

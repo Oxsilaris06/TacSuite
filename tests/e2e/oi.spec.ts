@@ -449,7 +449,7 @@ test.describe('OI — Checklist fonctionnelle', () => {
       // Corrigé (défaut de test) : « Ordre de la rame VL » est un
       // `.collapsible-container` FERMÉ par défaut (`.collapsible-content`
       // reste `visibility:hidden`, oi/index.html:373-379 — même motif que
-      // « Fond PDF Personnalisé » à l'étape 8, cf. commentaire du test
+      // « Fond PDF personnalisé » à l'étape 8, cf. commentaire du test
       // Finalisation) — `count()`/`toContainText()` fonctionnent sur un
       // élément invisible, mais `dragTo()` exige la visibilité : sans cette
       // ouverture, la seconde étape échouait par « element is not visible ».
@@ -681,7 +681,7 @@ test.describe('OI — Checklist fonctionnelle', () => {
     const pngBase64 =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-    // Corrigé (défaut de test) : la section « Fond PDF Personnalisé »
+    // Corrigé (défaut de test) : la section « Fond PDF personnalisé »
     // (oi/index.html:572) est un `.collapsible-container` SANS classe `open`
     // par défaut (contrairement à la fiche adversaire créée `.open` à la
     // volée) — sa `.collapsible-content` reste `display:none` (délégation
@@ -690,10 +690,10 @@ test.describe('OI — Checklist fonctionnelle', () => {
     // `#custom_bg_input` sans l'ouvrir : l'input est bien atteignable
     // (`setInputFiles` ne requiert pas la visibilité), mais l'`<img>` de
     // prévisualisation restait `hidden` et le bouton « Rétablir » inatteignable.
-    await step('ouvrir la section « Fond PDF Personnalisé » (collapsible fermé par défaut)', async () => {
-      await page.locator('.collapsible-header', { hasText: 'Fond PDF Personnalisé' }).click();
+    await step('ouvrir la section « Fond PDF personnalisé » (collapsible fermé par défaut)', async () => {
+      await page.locator('.collapsible-header', { hasText: 'Fond PDF personnalisé' }).click();
       // `#custom_bg_input` est `class="sr-only-input"` (toujours visuellement
-      // masqué, déclenché via le bouton « Choisir Image », `data-action=
+      // masqué, déclenché via le bouton « Choisir l'image », `data-action=
       // "trigger-file-input"`, oi/index.html:581-583) — la classe reste
       // hidden que le collapsible soit ouvert ou fermé (`setInputFiles` ne
       // requiert de toute façon pas la visibilité). C'est

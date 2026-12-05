@@ -112,7 +112,7 @@ function gestureDeps(self: OICartoInternal, map: MapLibreMap): ShapeGestureDeps<
         safe: <A extends unknown[], R>(fn: (...args: A) => R, label?: string) => self._safe(fn, label),
         getGesture: () => self._gesture,
         setGesture: gesture => { self._gesture = gesture; },
-        isLocked: () => false, // pas de verrou global côté OI
+        isLocked: () => self._planLocked,
         getSelectedShapeId: () => self._selectedShapeId,
         // Fin de drag : garde la forme sélectionnée pour l'édition immédiate.
         onDragEnd: shapeId => {

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>OI - ADI</title>
+    <title>OI - Gendarmerie Nationale</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96">
@@ -500,8 +500,7 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
                                 </div>
                                 <div class="qe-field-dir">
                                     <label for="quick_edit_dir_input"
-                                        class="qe-field-label-accent">DIR
-                                        (CANAL)</label>
+                                        class="qe-field-label-accent"><span class="material-symbols-outlined icon-align-mid" aria-hidden="true">cell_tower</span> Radio</label>
                                     <input type="text" id="quick_edit_dir_input" placeholder="Ex: 42, 101…"
                                         class="qe-field-input">
                                 </div>
@@ -514,20 +513,21 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
                     <h4 class="mt-20">Ajouter un VL ou un PAX</h4>
                     <div id="vehicle_creation_buttons"
                         style=" display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;">
-                        <button type="button" class="add-btn add-vehicle-btn" id="addManualVehicleBtn"><span class="material-symbols-outlined" aria-hidden="true">add</span> Ajouter
+                        <button type="button" class="add-btn add-vehicle-btn" id="addManualVehicleBtn"><span class="material-symbols-outlined" aria-hidden="true">local_taxi</span> Ajouter
                             VL</button>
-                        <button type="button" class="add-btn add-vehicle-btn add-pax-btn" id="addManualMemberBtn"><span class="material-symbols-outlined" aria-hidden="true">add</span>
+                        <button type="button" class="add-btn add-vehicle-btn add-pax-btn" id="addManualMemberBtn"><span class="material-symbols-outlined" aria-hidden="true">person_add</span>
                             Ajouter PAX</button>
                     </div>
 
                     <h4 class="mt-20">Créer une cellule (2 PAX minimum)</h4>
                     <div id="cell_batch_buttons" style="display: flex; flex-wrap: wrap; gap: 10px;">
-                        <button type="button" class="add-btn cell-batch-btn" data-cell="India" title="Crée une cellule India (Inter) avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">add</span> Cellule India</button>
-                        <button type="button" class="add-btn cell-batch-btn" data-cell="AO" title="Crée une cellule AO avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">add</span> Cellule AO</button>
-                        <button type="button" class="add-btn cell-batch-btn" data-cell="Effrac" title="Crée la cellule Effraction avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">add</span> Cellule Effraction</button>
+                        <button type="button" class="add-btn cell-batch-btn" data-cell="India" title="Crée une cellule India (Inter) avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">electric_bolt</span> Cellule India</button>
+                        <button type="button" class="add-btn cell-batch-btn" data-cell="AO" title="Crée une cellule AO avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">visibility</span> Cellule AO</button>
+                        <button type="button" class="add-btn cell-batch-btn" data-cell="Effrac" title="Crée la cellule Effraction avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">hardware</span> Cellule Effraction</button>
                     </div>
 
-                    <h4 class="mt-20">Composition des véhicules (Cliquer sur le nom pour renommer)</h4>
+                    <h4 class="mt-20">Composition des véhicules</h4>
+                    <p class="hint-text-block vehicle-hint">Touchez le nom d’un véhicule pour le renommer.</p>
                     <div id="patracdvr_container"></div>
 
                     <h4 class="mt-20">Personnel à attribuer</h4>
@@ -543,18 +543,16 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
                     <h2>8. Finalisation & Conduites à tenir</h2>
 
                     <!-- FOND PDF PERSONNALISÉ (Déplacé ici) -->
-                    <div class="collapsible-container">
+                    <div class="collapsible-container" data-oi-section="fond-pdf">
                         <div class="collapsible-header">
-                            <h3>Fond PDF Personnalisé</h3>
+                            <h3><span class="material-symbols-outlined icon-align-mid">wallpaper</span> Fond PDF personnalisé</h3>
                             <span class="material-symbols-outlined">expand_more</span>
                         </div>
-                        <div class="collapsible-content" style="display: flex; flex-direction: column; gap: 15px;">
-                            <p>Image facultative (logo d'unité, photo) imprimée en filigrane discret au centre de la page de garde et de la dernière page du PDF. Sans image, le PDF n'a pas de fond.
-                            </p>
-                            <div style="display: flex; gap: 10px;">
+                        <div class="collapsible-content">
+                            <p class="hint-text-block">Image facultative (logo d'unité, photo) imprimée en filigrane discret au centre de la page de garde et de la dernière page du PDF. Sans image, le PDF n'a pas de fond.</p>
+                            <div class="custom-bg-actions">
                                 <button type="button" class="add-btn"
-                                    data-action="trigger-file-input" data-target="custom_bg_input">📂 Choisir
-                                    Image</button>
+                                    data-action="trigger-file-input" data-target="custom_bg_input"><span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span> Choisir l'image</button>
                                 <button type="button" class="remove-btn" data-action="remove-custom-background"><span class="material-symbols-outlined" aria-hidden="true">delete</span> Retirer le fond</button>
                             </div>
                             <input type="file" id="custom_bg_input" class="photo-input sr-only-input"
@@ -571,7 +569,7 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
                                 <input type="text" id="trigramme_redacteur" placeholder="ABC" data-action="sync-dom-to-store">
                             </div>
                             <div>
-                                <label for="unite_redacteur">Unité (ex: PSIG ...):</label>
+                                <label for="unite_redacteur">Unité :</label>
                                 <input type="text" id="unite_redacteur" placeholder="PSIG ..." data-action="sync-dom-to-store">
                             </div>
                         </div>
@@ -655,13 +653,13 @@ Gestuelle et visuelle entre les éléments INDIA</textarea>
         </button>
 
         <button type="button" class="dock-menu-item" id="exportArchiveBtn" aria-label="Exporter tout (archive .oi.zip)" title="Exporter TOUT (archive .oi.zip : champs + photos + carto)">
-            <span class="material-symbols-outlined" aria-hidden="true">folder_zip</span>
+            <span class="material-symbols-outlined" aria-hidden="true">archive</span>
         </button>
         <button type="button" class="dock-menu-item" id="importArchiveBtn" aria-label="Importer une archive (.oi.zip ou .json)" title="Importer une archive (.oi.zip ou .json)">
             <span class="material-symbols-outlined" aria-hidden="true">unarchive</span>
         </button>
         <button type="button" class="dock-menu-item" id="resetMenuBtn" aria-label="Réinitialiser" title="Réinitialiser">
-            <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>
+            <span class="material-symbols-outlined dock-icon-danger" aria-hidden="true">delete_forever</span>
         </button>
 
         <button type="button" class="dock-menu-item" id="darkModeToggle" aria-label="Changer le thème" title="Changer le thème">
@@ -880,8 +878,11 @@ Gestuelle et visuelle entre les éléments INDIA</textarea>
 
             <!-- Dock dessin réductible (ouvert via le FAB Dessin) -->
             <div id="oi_carto_draw_dock">
-                <button type="button" class="oi-carto-draw-btn" data-tool="line" title="Tracer un trait" aria-label="Tracer un trait">
+                <button type="button" class="oi-carto-draw-btn" data-tool="freehand" title="Tracer un trait à main levée" aria-label="Tracer un trait à main levée">
                     <span class="material-symbols-outlined">timeline</span>
+                </button>
+                <button type="button" class="oi-carto-draw-btn" data-tool="line" title="Tracer une ligne droite" aria-label="Tracer une ligne droite">
+                    <span class="material-symbols-outlined">horizontal_rule</span>
                 </button>
                 <button type="button" class="oi-carto-draw-btn" data-tool="rectangle"
                     title="Tracer un rectangle" aria-label="Tracer un rectangle">
@@ -890,7 +891,7 @@ Gestuelle et visuelle entre les éléments INDIA</textarea>
                 <button type="button" class="oi-carto-draw-btn" data-tool="circle" title="Tracer un cercle" aria-label="Tracer un cercle">
                     <span class="material-symbols-outlined">circle</span>
                 </button>
-                <button type="button" class="oi-carto-draw-btn" data-tool="text" title="Ajouter un texte" aria-label="Ajouter un texte">
+                <button type="button" class="oi-carto-draw-btn" data-tool="text" title="Texte libre (clic sur la carte)" aria-label="Ajouter du texte libre sur la carte">
                     <span class="material-symbols-outlined">title</span>
                 </button>
                 <button type="button" class="oi-carto-draw-btn" data-tool="measure" title="Mesurer distance / azimut" aria-label="Mesurer une distance et un azimut sur la carte">
@@ -914,6 +915,14 @@ Gestuelle et visuelle entre les éléments INDIA</textarea>
                     <span class="material-symbols-outlined">redo</span>
                 </button>
                 <div class="oi-carto-dock-sep"></div>
+                <button type="button" id="oi_carto_draw_diameter_toggle" class="oi-carto-draw-btn" aria-pressed="true"
+                    title="Diamètres affichés (cliquer pour masquer)" aria-label="Afficher ou masquer les diamètres">
+                    <span class="material-symbols-outlined">straighten</span>
+                </button>
+                <button type="button" id="oi_carto_draw_lock" class="oi-carto-draw-btn" aria-pressed="false"
+                    title="Verrouiller la position des pins et dessins" aria-label="Verrouiller la position des pins et dessins">
+                    <span class="material-symbols-outlined">lock_open</span>
+                </button>
                 <button type="button" id="oi_carto_draw_clear" class="oi-carto-draw-btn carto-draw-clear-btn"
                     title="Effacer tous les dessins" aria-label="Effacer tous les dessins">
                     <span class="material-symbols-outlined">delete_sweep</span>

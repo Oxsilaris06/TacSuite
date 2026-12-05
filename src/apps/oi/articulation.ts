@@ -92,6 +92,7 @@
 import { DEFAULTS, Store, dbManager } from '@oi/init.js';
 import { sortable } from '@shared/ui-platform.js';
 import { esc } from '@shared/ui-platform.js';
+import { roleIconHtml } from '@oi/role-icon.js';
 
 /** Identifiant venu d'une archive : réinjecté dans des `id` et des `onclick` inline. */
 const safeId = (v: unknown): string => String(v ?? '').replace(/[^\w-]/g, '');
@@ -519,7 +520,9 @@ export function refreshRameVL(savedData?: readonly string[]): void {
         chip.dataset.vehicleName = name;
         chip.draggable = true;
         chip.innerHTML = `
+            <span class="material-symbols-outlined order-handle" aria-hidden="true">drag_indicator</span>
             <span class="rame-vl-position">${index + 1}</span>
+            <span class="material-symbols-outlined rame-vl-icon" aria-hidden="true">local_taxi</span>
             <span class="rame-vl-name">${esc(name)}</span>
         `;
 
@@ -739,9 +742,11 @@ function _createOrderChip(
     const funcDisplay = fonction !== 'Sans' ? fonction : '';
 
     chip.innerHTML = `
+        <span class="material-symbols-outlined order-handle" aria-hidden="true">drag_indicator</span>
         <span class="order-position">${index + 1}</span>
+        ${roleIconHtml(fonction, cellule)}
         <span class="order-trigramme">${esc(trigramme)}</span>
-        <span class="order-detail">${esc([cellDisplay, funcDisplay].filter(Boolean).join(' / '))}</span>
+        <span class="order-detail">${esc([cellDisplay, funcDisplay].filter(Boolean).join(' · '))}</span>
     `;
 
     chip.addEventListener('dragstart', (e) => {

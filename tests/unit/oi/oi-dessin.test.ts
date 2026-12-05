@@ -618,7 +618,9 @@ describe('populateMemberCanvasModal', () => {
 
         const buttons = document.querySelectorAll('#member_canvas_list button');
         expect(buttons.length).toBe(1);
-        expect(buttons[0]?.textContent).toBe('ABC - Cyno');
+        expect(buttons[0]?.querySelector('.member-picker-tri')?.textContent).toBe('ABC');
+        expect(buttons[0]?.querySelector('.member-picker-fn')?.textContent).toBe('Cyno');
+        expect(document.querySelector('#member_canvas_list .member-picker-heading')?.textContent).toBe('Sans cellule');
     });
 
     it('un clic sur un membre ajoute une annotation "member" et ferme la modale', () => {
@@ -728,10 +730,10 @@ describe('changeZoom / resetZoom', () => {
         oiState.canvas = canvas;
 
         window.changeZoom(-1000);
-        expect(canvas.style.transform).toBe('scale(0.1)');
+        expect(canvas.style.transform).toMatch(/scale\(0\.1\)$/);
 
         window.changeZoom(1000);
-        expect(canvas.style.transform).toBe('scale(5)');
+        expect(canvas.style.transform).toMatch(/scale\(5\)$/);
     });
 
     it('resetZoom ne lève pas sans conteneur .annotation-canvas-container', () => {

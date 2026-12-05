@@ -62,8 +62,8 @@
             --bg-body: var(--tac-graphite-950);
             --bg-glass: rgba(22, 22, 26, 0.70);
             --bg-glass-heavy: rgba(16, 16, 19, 0.95);
-            --bg-input: rgba(0, 0, 0, 0.42);
-            --border-glass: rgba(255, 255, 255, 0.08);
+            --bg-input: var(--tac-graphite-950);
+            --border-glass: var(--tac-graphite-600);
 
             /* Typographie : Oswald (titres) · Inter (UI/corps) · JetBrains Mono (données) */
             --font-ui: 'Inter', system-ui, sans-serif;
@@ -80,7 +80,7 @@
             /* Dérogation AA assumée : le bleu d'origine #4f8dff est conservé en
                fond rempli malgré 3.19:1 avec texte blanc. */
             --accent-fill: var(--tac-blue-500);
-            --text-main: var(--tac-text-100);
+            --text-main: #f6f6f7;
             --text-muted: var(--tac-text-500);
 
             /* Statuts — contrat inter-apps : inter≡accent, ao≡success, civil≡ambre */
@@ -101,7 +101,7 @@
 
             /* Spacing & rayons */
             --radius-md: 12px;
-            --radius-sm: 6px;
+            --radius-sm: 8px;
             --radius-lg: 20px;
             --radius-full: 9999px;
 
@@ -289,11 +289,6 @@
             font-family: var(--font-ui);
             background-color: var(--bg-body);
             color: var(--text-main);
-            /* Texture tactique en fond */
-            background-image:
-                linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-            background-size: 40px 40px;
             min-height: 100vh;
             padding: 20px 10px 100px 10px;
             transition: background var(--tac-duration-normal) ease;
@@ -316,13 +311,23 @@
 
         h1 {
             font-family: var(--font-title);
-            font-size: 2.5em;
-            color: var(--accent-blue);
+            font-weight: 700;
+            font-size: clamp(2rem, 6vw, 2.8rem);
+            margin-bottom: clamp(24px, 5vw, 40px);
             text-align: center;
-            text-shadow: 0 0 20px var(--accent-glow);
-            letter-spacing: 2px;
-            margin-bottom: 25px;
-            font-weight: 400;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            background: linear-gradient(135deg, #f8fafc 0%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+        }
+
+        .light-mode h1 {
+            background: linear-gradient(135deg, #0f172a 0%, #475569 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
         }
 
         /* ════════════════════════════════════════════════════════════════
@@ -1030,10 +1035,10 @@
             width: 100%;
             background: var(--bg-input);
             border: 1px solid var(--border-glass);
-            border-radius: var(--radius-sm);
+            border-radius: var(--radius-md);
             padding: 10px;
             color: var(--text-main);
-            font-family: var(--font-data);
+            font-family: var(--font-ui);
             font-size: 0.9em;
             transition: all var(--transition-quick);
         }
@@ -1781,6 +1786,12 @@
          * SECTION : DOCK FLOTTANT — menu d'actions globales (bas d'écran)
          * ════════════════════════════════════════════════════════════════ */
         /* --- DOCK MENU GLASS --- */
+        .light-mode .dock-menu {
+            background: rgba(255, 255, 255, 0.85);
+            border-color: rgba(0, 0, 0, 0.08);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.02) inset;
+        }
+
         .dock-menu {
             position: fixed;
             bottom: 20px;
@@ -1790,11 +1801,12 @@
             gap: 10px;
             padding: var(--tac-space-2) 15px;
             z-index: var(--z-sticky);
-            background: var(--bg-glass-heavy);
-            backdrop-filter: blur(15px);
-            border: 1px solid var(--border-glass);
+            background: rgba(24, 24, 27, 0.75);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 30px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
             transition: width var(--tac-duration-normal), padding var(--tac-duration-normal);
             max-width: 90vw;
             width: auto;

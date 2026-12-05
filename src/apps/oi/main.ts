@@ -185,7 +185,7 @@ if (!window.PocheTuto || !window.PocheTuto.mount) {
 } else {
     window.PocheTuto.mount({
         appId: 'oi',
-        appName: "Générateur d'OI",
+        appName: 'OI - Gendarmerie Nationale',
         accent: '#4f8dff',
         buttonLabel: 'Tuto',
         dock: {

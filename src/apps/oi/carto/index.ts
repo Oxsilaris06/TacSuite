@@ -22,6 +22,7 @@
 
 import { CaptureMethods } from './capture.js';
 import { DrawMethods } from './draw.js';
+import { PlanToggleMethods } from './plan-toggles.js';
 import { MapCoreMethods } from './map-core.js';
 import { MeasureMethods } from './measure.js';
 import { PanelsMethods } from './panels.js';
@@ -54,6 +55,7 @@ export const OICarto: OICartoInternal = {
     ...PanelsMethods,
     ...CaptureMethods,
     ...DrawMethods,
+    ...PlanToggleMethods,
     ...ShapeEditMethods,
     ...MeasureMethods,
     ...TextMethods,

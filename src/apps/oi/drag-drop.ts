@@ -99,8 +99,10 @@
  *  - cible de dépôt signalée par la classe `.drop-target` (CSS oi.css).
  */
 import { getDragAfterElement, photoRoom } from '@oi/outils.js';
+import { wireTimeReorder } from '@oi/time-reorder.js';
 import { oiState } from '@oi/state.js';
 import { confirmDialog } from '@shared/feedback.js';
+import { stopDragAutoScroll, updateDragAutoScroll } from '@oi/drag-autoscroll.js';
 
 // ==================== DragDrop.js ====================
 // drag.js:7-10 — état de module (jamais dans state.ts : local à ce fichier).
@@ -167,6 +169,7 @@ function startTouchDrag(touch: Touch): void {
 
 /** Nettoie un glisser tactile interrompu (touchend, touchcancel, scroll). */
 function resetTouchDrag(): void {
+    stopDragAutoScroll();
     if (touchDragClone) touchDragClone.remove();
     if (touchDragItem) {
         touchDragItem.style.opacity = '1';
@@ -243,6 +246,7 @@ function handleTouchMove(e: TouchEvent): void {
 
     // Déplacer le clone
     positionTouchClone(touch.clientX, touch.clientY);
+    updateDragAutoScroll(touch.clientY);
 
     // Identifier la zone de drop sous le doigt
     if (touchDragClone) touchDragClone.style.display = 'none'; // Cacher brièvement pour voir dessous
@@ -592,35 +596,7 @@ function initializeDragDropListeners(): void {
     // Écouteur global pour le dragover des éléments de temps (à l'intérieur de leur conteneur)
     // drag.js:308-327 — NE FAIT PAS PARTIE du motif à 4 listeners : reste tel quel.
     const timeEventsEl = document.getElementById('time_events_container');
-    if (timeEventsEl) {
-        // Un drop (même hors du conteneur de temps) doit committer le
-        // déplacement ; sans cela le `dragend` restaurerait l'ordre d'origine.
-        timeEventsEl.addEventListener('drop', (e) => {
-            const draggedItem = document.querySelector('.dragging');
-            if (draggedItem && draggedItem.classList.contains('time-item')) {
-                e.preventDefault();
-                dragCommitted = true;
-                persistAfterDrag();
-            }
-        });
-        timeEventsEl.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            const draggedItem = document.querySelector('.dragging');
-            const targetContainer = e.currentTarget as HTMLElement;
-
-            if (draggedItem && draggedItem.classList.contains('time-item')) {
-                const afterElement = getDragAfterElement(targetContainer, e.clientY);
-
-                if (afterElement == null) {
-                    targetContainer.appendChild(draggedItem);
-                } else {
-                    targetContainer.insertBefore(draggedItem, afterElement);
-                }
-                targetContainer.classList.add('drop-target');
-                persistAfterDrag();
-            }
-        });
-    }
+    if (timeEventsEl) wireTimeReorder(timeEventsEl, persistAfterDrag);
 
     // NOUVEAU: Écouteurs pour les galeries d'images (dragover pour permettre le drop)
     // drag.js:329-334 — SEULEMENT 2 listeners (dragover + drop) : NE FAIT PAS
@@ -637,6 +613,10 @@ function initializeDragDropListeners(): void {
  */
 // drag.js:340 — état de module local (jamais dans state.ts).
 let documentDragTransferInitialized = false;
+function onDocumentDragOver(e: DragEvent): void {
+    updateDragAutoScroll(e.clientY);
+}
+
 // drag.js:341-366
 function initDocumentDragTransfer(): void {
     if (documentDragTransferInitialized) return;
@@ -664,10 +644,13 @@ function initDocumentDragTransfer(): void {
         dragCommitted = false;
 
         (e.dataTransfer as DataTransfer).setData('text/plain', target.id);
+        document.addEventListener('dragover', onDocumentDragOver);
         setTimeout(() => target.classList.add('dragging'), 0);
     });
 
     document.addEventListener('dragend', (e) => {
+        document.removeEventListener('dragover', onDocumentDragOver);
+        stopDragAutoScroll();
         const eventTarget = e.target as HTMLElement;
         const draggedItem = eventTarget.closest<HTMLElement>('.draggable');
         if (draggedItem) {

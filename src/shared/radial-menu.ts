@@ -432,7 +432,7 @@ export class RadialMenu {
                 white-space: nowrap;
                 pointer-events: none;
                 box-shadow: 0 1px 4px rgba(0,0,0,0.5);
-                max-width: 110px;
+                max-width: 150px;
                 overflow: hidden;
                 text-overflow: ellipsis;
             `;

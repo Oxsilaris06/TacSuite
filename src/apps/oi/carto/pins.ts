@@ -95,6 +95,9 @@ import { PIN_ICONS } from '@shared/pin-icons.js';
 import { attachPinGestures, createDblZoomSuppressor } from '@shared/pin-gestures.js';
 import type { PinGestureHandle } from '@shared/pin-gestures.js';
 import { esc } from '@shared/ui-platform.js';
+import { pinIsFixed } from './plan-toggles.js';
+import { groupMembersForPicker } from '@oi/member-sort.js';
+import { roleIconHtml } from '@oi/role-icon.js';
 
 import { OI_PIN_DEFS, OI_PIN_FALLBACK, oiIconForMember, queryShapeFeatures } from './constants.js';
 import type { LngLatObj, OICartoInternal, OiCartoPendingPin, OiCartoPin, OiCartoPinKind } from './types.js';
@@ -134,12 +137,12 @@ function isOiCartoMarkerEntry(x: unknown): x is OiCartoMarkerEntry {
  * `planmap/pins.ts` :157-169), cf. en-tête de fichier pour le détail du
  * périmètre porté. `labelsVisible` est délibérément HORS signature (idem).
  */
-function pinSignature(pin: OiCartoPin): string {
+function pinSignature(pin: OiCartoPin, globalLocked: boolean): string {
     return [
         pin.lng, pin.lat, pin.kind, pin.label,
         pin.memberTri || '', pin.fonction || '', pin.icon || '', pin.color || '',
         pin.text || '',
-        pin.locked ? 1 : 0, // verrou : change draggable/cursor (parité PC-Tac)
+        pinIsFixed(pin, globalLocked) ? 1 : 0,
         pin.photoId || '', // photo↔pin : change le badge photo (parité PC-Tac)
     ].join('|');
 }
@@ -617,77 +620,109 @@ export const PinsMethods = {
         const regularMembers = members.filter(b => b.dataset.fonction !== 'Cyno');
         const cynoMembers = members.filter(b => b.dataset.fonction === 'Cyno');
         const html = `
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
-                <span class="material-symbols-outlined" style="font-size:18px; color:#60a5fa;">groups</span>
-                <strong style="font-size:13px;">Ajouter une entité</strong>
-            </div>
-            <div id="oi-entity-sections" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto; min-width:220px;"></div>`;
+            <div class="oi-entity-picker">
+                <div class="oi-entity-head">
+                    <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+                    <strong>Ajouter une entité</strong>
+                </div>
+                <input type="search" id="oi-entity-filter" class="oi-entity-filter" placeholder="Rechercher un trigramme, une cellule…" autocomplete="off" aria-label="Rechercher une entité">
+                <div id="oi-entity-sections" class="oi-entity-sections"></div>
+            </div>`;
         this._openInlinePanel(lngLat, html, (panel) => {
             const root = panel.querySelector<HTMLDivElement>('#oi-entity-sections');
+            const filter = panel.querySelector<HTMLInputElement>('#oi-entity-filter');
             if (!root) return;
 
             const section = (title: string, icon: string): HTMLDivElement => {
                 const wrap = document.createElement('div');
+                wrap.className = 'oi-entity-section';
                 const head = document.createElement('div');
                 head.className = 'oi-carto-fn-group-title';
-                head.innerHTML = `<span class="material-symbols-outlined" style="font-size:15px; vertical-align:middle;">${icon}</span> ${esc(title)}`;
+                head.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span> ${esc(title)}`;
                 wrap.appendChild(head);
                 const row = document.createElement('div');
-                row.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px;';
+                row.className = 'oi-entity-row';
                 wrap.appendChild(row);
                 root.appendChild(wrap);
                 return row;
+            };
+            const skin = <T extends HTMLElement>(el: T, color: string, iconHtml: string, search: string): T => {
+                const b = el instanceof HTMLButtonElement ? el : el.querySelector<HTMLButtonElement>('button');
+                if (b) {
+                    const placed = b.classList.contains('oi-carto-member-placed');
+                    b.style.cssText = `--pin-color:${color}`;
+                    b.className = 'oi-entity-btn' + (placed ? ' oi-carto-member-placed' : '');
+                    const label = (b.textContent ?? '').replace(/^✓ /, '');
+                    const [tri, ...rest] = label.split(' · ');
+                    b.innerHTML = `${iconHtml}<span class="oi-entity-tri">${esc(tri ?? '')}</span>${rest.length ? `<span class="oi-entity-fn">${esc(rest.join(' · '))}</span>` : ''}${placed ? '<span class="material-symbols-outlined oi-entity-check" aria-label="déjà placé">check_circle</span>' : ''}`;
+                }
+                el.dataset.search = search.toLowerCase();
+                return el;
             };
             const place = (pending: OiCartoPendingPin) => (): void => {
                 this._closeInlinePanel();
                 this._quickPlacePing(lngLat, pending);
             };
 
-            // Membres (hors fonction Cyno).
-            if (regularMembers.length) {
-                const row = section('Membres', 'badge');
-                regularMembers.forEach(b => {
-                    const tri = b.dataset.trigramme ?? '';
+            // Membres (hors fonction Cyno), groupés par cellule puis fonction.
+            const pickerMembers = regularMembers.map(b => ({ el: b, trigramme: b.dataset.trigramme ?? '', cellule: b.dataset.cellule, fonction: b.dataset.fonction }));
+            groupMembersForPicker(pickerMembers).forEach(group => {
+                const row = section(group.label, 'badge');
+                group.members.forEach(({ el: b, trigramme: tri }) => {
                     const fonction = b.dataset.fonction || '';
+                    const cellule = b.dataset.cellule || '';
                     const label = this._memberLabel(b);
-                    row.appendChild(this._memberButton({
+                    row.appendChild(skin(this._memberButton({
                         text: label, color: OI_PIN_DEFS.member.color, placed: this._isMemberPlaced(tri), tri,
                         onPlace: place({ kind: 'member', label, memberTri: tri, fonction, icon: oiIconForMember(fonction, b.dataset.cellule) }),
-                    }));
+                    }), OI_PIN_DEFS.member.color, roleIconHtml(fonction, cellule), `${tri} ${cellule} ${fonction}`));
                 });
-            }
+            });
 
             // Cyno — pin générique + membres de fonction "Cyno".
             const cynoRow = section('Cyno', OI_PIN_DEFS.cyno.icon);
-            cynoRow.appendChild(this._pinButton('Cyno (générique)', OI_PIN_DEFS.cyno.color, place({ kind: 'cyno', label: 'Cyno' })));
+            const ic = (name: string): string => `<span class="material-symbols-outlined oi-entity-ic" aria-hidden="true">${name}</span>`;
+            cynoRow.appendChild(skin(this._pinButton('Cyno (générique)', OI_PIN_DEFS.cyno.color, place({ kind: 'cyno', label: 'Cyno' })), OI_PIN_DEFS.cyno.color, ic(OI_PIN_DEFS.cyno.icon), 'cyno générique'));
             cynoMembers.forEach(b => {
                 const tri = b.dataset.trigramme ?? '';
                 const fonction = b.dataset.fonction || '';
                 const label = this._memberLabel(b);
-                cynoRow.appendChild(this._memberButton({
+                cynoRow.appendChild(skin(this._memberButton({
                     text: label, color: OI_PIN_DEFS.cyno.color, placed: this._isMemberPlaced(tri), tri,
                     onPlace: place({ kind: 'cyno', label, memberTri: tri, fonction, icon: oiIconForMember(fonction, b.dataset.cellule) }),
-                }));
+                }), OI_PIN_DEFS.cyno.color, roleIconHtml(fonction, b.dataset.cellule || ''), `${tri} cyno ${b.dataset.cellule || ''}`));
             });
 
             // Rame VL / VL Target — générique + véhicules nommés du formulaire.
             const vehRow = section('Véhicules', 'garage');
-            vehRow.appendChild(this._pinButton('Rame VL (générique)', OI_PIN_DEFS.rame_vl.color, place({ kind: 'rame_vl', label: 'Rame VL' })));
-            this._getPatracdvrVehicles().forEach(name => {
-                vehRow.appendChild(this._pinButton(name, OI_PIN_DEFS.rame_vl.color, place({ kind: 'rame_vl', label: name })));
-            });
-            vehRow.appendChild(this._pinButton('VL Target (générique)', OI_PIN_DEFS.vl_target.color, place({ kind: 'vl_target', label: 'VL Target' })));
-            this._getAdversaryVehicles().forEach(name => {
-                vehRow.appendChild(this._pinButton(name, OI_PIN_DEFS.vl_target.color, place({ kind: 'vl_target', label: name })));
-            });
+            const vl = (label: string, kind: 'rame_vl' | 'vl_target', placeLabel: string): void => {
+                const d = OI_PIN_DEFS[kind];
+                vehRow.appendChild(skin(this._pinButton(label, d.color, place({ kind, label: placeLabel })), d.color, ic(d.icon), `${label} véhicule vl`));
+            };
+            vl('Rame VL (générique)', 'rame_vl', 'Rame VL');
+            this._getPatracdvrVehicles().forEach(name => vl(name, 'rame_vl', name));
+            vl('VL Target (générique)', 'vl_target', 'VL Target');
+            this._getAdversaryVehicles().forEach(name => vl(name, 'vl_target', name));
 
             // Rassemblement / points clés.
             const rasRow = section('Rassemblement / Points clés', OI_PIN_DEFS.rassemblement.icon);
-            rasRow.appendChild(this._pinButton('Rassemblement', OI_PIN_DEFS.rassemblement.color, place({ kind: 'rassemblement', label: 'Rassemblement' })));
+            rasRow.appendChild(skin(this._pinButton('Rassemblement', OI_PIN_DEFS.rassemblement.color, place({ kind: 'rassemblement', label: 'Rassemblement' })), OI_PIN_DEFS.rassemblement.color, ic(OI_PIN_DEFS.rassemblement.icon), 'rassemblement points clés'));
 
             if (!root.childElementCount) {
                 root.innerHTML = this._emptyMsg('Aucune entité disponible.');
             }
+            filter?.addEventListener('input', () => {
+                const q = filter.value.trim().toLowerCase();
+                root.querySelectorAll<HTMLElement>('.oi-entity-section').forEach(sec => {
+                    let shown = 0;
+                    sec.querySelectorAll<HTMLElement>('[data-search]').forEach(item => {
+                        const ok = !q || (item.dataset.search ?? '').includes(q);
+                        item.hidden = !ok;
+                        if (ok) shown++;
+                    });
+                    sec.hidden = shown === 0;
+                });
+            });
         });
     },
 
@@ -946,7 +981,7 @@ export const PinsMethods = {
 
         for (const pin of pins) {
             seen.add(pin.id);
-            const sig = pinSignature(pin);
+            const sig = pinSignature(pin, this._planLocked);
             const raw = this.markers.get(pin.id);
             const entry = isOiCartoMarkerEntry(raw) ? raw : undefined;
 
@@ -959,12 +994,12 @@ export const PinsMethods = {
                 const labelEl = document.createElement('div');
                 applyPinVisual(pinWrap, labelEl, pin,
                     this._safe(() => this._openPinPhotoViewer(pin.id), 'photoBadge:click'));
-                pinWrap.style.cursor = pin.locked ? 'pointer' : 'grab';
+                pinWrap.style.cursor = pinIsFixed(pin, this._planLocked) ? 'pointer' : 'grab';
                 if (!this.labelsVisible) labelEl.style.display = 'none';
 
                 // Verrou : un pin verrouillé n'est pas déplaçable (parité PC-Tac,
                 // `draggable: !pin.locked` — le tap simple reste actif pour la roue).
-                const pinMarker = new maplibregl.Marker({ element: pinWrap, anchor: 'center', draggable: !pin.locked })
+                const pinMarker = new maplibregl.Marker({ element: pinWrap, anchor: 'center', draggable: !pinIsFixed(pin, this._planLocked) })
                     .setLngLat([pin.lng, pin.lat])
                     .addTo(map);
                 const labelMarker = new maplibregl.Marker({ element: labelEl, anchor: 'top', offset: labelOffset })
@@ -1025,8 +1060,8 @@ export const PinsMethods = {
                 entry.label.setLngLat([pin.lng, pin.lat]);
                 applyPinVisual(entry.pinWrap, entry.labelEl, pin,
                     this._safe(() => this._openPinPhotoViewer(pin.id), 'photoBadge:click'));
-                entry.pin.setDraggable(!pin.locked); // verrou (parité PC-Tac)
-                entry.pinWrap.style.cursor = pin.locked ? 'pointer' : 'grab';
+                entry.pin.setDraggable(!pinIsFixed(pin, this._planLocked)); // verrou (parité PC-Tac)
+                entry.pinWrap.style.cursor = pinIsFixed(pin, this._planLocked) ? 'pointer' : 'grab';
                 entry.sig = sig;
             }
             // else : signature identique → AUCUNE écriture DOM (zéro jank).

@@ -274,9 +274,16 @@ describe('_shapeHandles (planMap.js:3203-3231)', () => {
         expect(handles[0]?.lngLat).toEqual({ lng: 5, lat: 6 });
     });
 
-    it('type inconnu (measure/measure-rings) → aucune poignée', () => {
-        const measure = makeShape({ id: 'm1', type: 'measure', coords: [[0, 0], [1, 1]] });
-        expect(ShapesGesturesMethods._shapeHandles(measure)).toEqual([]);
+    it('mesure à la règle → une poignée « vertex » par point', () => {
+        const measure = makeShape({ id: 'm1', type: 'measure', coords: [[0, 0], [1, 1], [2, 0]] });
+        const handles = ShapesGesturesMethods._shapeHandles(measure);
+        expect(handles.map(h => [h.role, h.index])).toEqual([['vertex', 0], ['vertex', 1], ['vertex', 2]]);
+        expect(handles[1]?.lngLat).toEqual({ lng: 1, lat: 1 });
+    });
+
+    it('anneaux de mesure → aucune poignée', () => {
+        const rings = makeShape({ id: 'r1', type: 'measure-rings', center: [0, 0] });
+        expect(ShapesGesturesMethods._shapeHandles(rings)).toEqual([]);
     });
 });
 
@@ -496,6 +503,18 @@ describe('_startHandleGesture (planMap.js:3284-3395)', () => {
         const updated = assertNonNull(fake._loadShapes().find(s => s.id === 'c1'));
         expect(updated.edge).toEqual([0, 2]);
         expect(updated.center).toEqual([0, 0]);
+    });
+
+    it("déplace un point d'une mesure : seul ce point change", () => {
+        const measure = makeShape({ id: 'm1', type: 'measure', coords: [[0, 0], [1, 1], [2, 0]], totalM: 123 });
+        const { fake, map } = makeFakeThis({ shapes: [measure], selectedShapeId: 'm1' });
+        const m = assertNonNull(map);
+        ShapesGesturesMethods._startHandleGesture.call(fake, 'm1', 'vertex', 1, { lng: 1, lat: 1 }, new Event('pointerdown'));
+        const onMove = assertNonNull(m.on.mock.calls.find(c => c[0] === 'mousemove'))[1] as (e: unknown) => void;
+        onMove({ lngLat: { lng: 1.5, lat: 3 } });
+        const moved = assertNonNull(fake._loadShapes().find(s => s.id === 'm1'));
+        expect(moved.coords).toEqual([[0, 0], [1.5, 3], [2, 0]]);
+        expect(moved.totalM).toBeUndefined();
     });
 
     it("forme absente → ne pousse aucun historique, ne touche pas la carte", () => {

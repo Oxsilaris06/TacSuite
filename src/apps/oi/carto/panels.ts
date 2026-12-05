@@ -246,8 +246,17 @@ export const PanelsMethods = {
         parent.appendChild(panel);
         const place = (): void => {
             const p = map.project(lngLat);
-            panel.style.left = `${p.x}px`;
-            panel.style.top = `${p.y - 26}px`;
+            const W = parent.clientWidth;
+            const H = parent.clientHeight;
+            panel.style.transform = 'none';
+            panel.style.maxHeight = `${Math.max(160, H - 16)}px`;
+            const w = panel.offsetWidth;
+            const h = panel.offsetHeight;
+            const above = p.y - 26 - h;
+            const below = p.y + 26;
+            const top = above >= 8 ? above : (below + h <= H - 8 ? below : H - h - 8);
+            panel.style.left = `${Math.min(Math.max(8, p.x - w / 2), Math.max(8, W - w - 8))}px`;
+            panel.style.top = `${Math.max(8, top)}px`;
         };
         place();
         this._inlinePanelMove = place;
@@ -255,6 +264,7 @@ export const PanelsMethods = {
         map.on('zoom', place);
         this._inlinePanel = panel;
         if (onMount) onMount(panel);
+        place();
         return panel;
     },
 

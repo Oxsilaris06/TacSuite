@@ -90,6 +90,12 @@ const MARKUP = `
                         <button type="button" id="delete_btn" class="tool-btn icon-only danger" title="Supprimer l'objet" aria-label="Supprimer l'objet sélectionné"><span class="material-symbols-outlined">delete</span></button>
                         <button type="button" id="tool_reset" class="tool-btn icon-only danger tool-reset-btn" title="Réinitialiser tout" aria-label="Réinitialiser toute l'annotation"><span class="material-symbols-outlined">delete_sweep</span></button>
                     </div>
+
+                    <div class="toolbar-horizontal-group annotation-zoom-group" style="display: flex; gap: 10px; align-items: center;">
+                        <button type="button" id="annotation_zoom_out" class="tool-btn icon-only" title="Dézoomer (Ctrl + molette)" aria-label="Dézoomer la photo"><span class="material-symbols-outlined">zoom_out</span></button>
+                        <button type="button" id="annotation_zoom_fit" class="tool-btn icon-only" title="Ajuster à l'écran" aria-label="Ajuster la photo à l'écran"><span class="material-symbols-outlined">fit_screen</span></button>
+                        <button type="button" id="annotation_zoom_in" class="tool-btn icon-only" title="Zoomer (Ctrl + molette)" aria-label="Zoomer la photo"><span class="material-symbols-outlined">zoom_in</span></button>
+                    </div>
                 </div>
             </div>
 

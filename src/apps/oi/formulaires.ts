@@ -383,9 +383,8 @@ function addTimeEvent(type_from_load?: string, hour_from_load: string = '', desc
 
     const eventId = `event_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const item = document.createElement('div');
-    item.className = 'dynamic-list-item time-item draggable';
+    item.className = 'dynamic-list-item time-item';
     item.id = eventId;
-    item.setAttribute('draggable', 'true');
     const optionsHtml = timeEventTypeOptions(type).map((t) =>
         `<option value="${esc(t)}" ${t === type ? 'selected' : ''}>${esc(t)}</option>`
     ).join('');
@@ -395,6 +394,7 @@ function addTimeEvent(type_from_load?: string, hour_from_load: string = '', desc
     const descId = `desc_${eventId}`;
 
     item.innerHTML = `
+                <span class="drag-handle material-symbols-outlined" role="button" aria-label="Maintenir pour déplacer" title="Maintenir pour déplacer">drag_indicator</span>
                 <label for="${selectId}" class="sr-only">Type d'événement</label>
                 <select id="${selectId}" class="time-type-select" data-action="sync-dom-to-store">${optionsHtml}</select>
                 <label for="${hourId}" class="sr-only">Heure</label>

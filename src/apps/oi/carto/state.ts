@@ -175,6 +175,9 @@ export function createOICartoState(): Pick<
     | '_measureState'
     | '_measureLabelMarkers'
     | '_committedMeasureMarkers'
+    | '_planLocked'
+    | '_diameterGlobal'
+    | '_diameterMarkers'
     | '_measureControls'
     | '_measureUndoBtn'
     | 'textMarkers'
@@ -213,6 +216,9 @@ export function createOICartoState(): Pick<
         _measureState: null,
         _measureLabelMarkers: [],
         _committedMeasureMarkers: [],
+        _planLocked: false,
+        _diameterGlobal: true,
+        _diameterMarkers: [],
         _measureControls: null,
         _measureUndoBtn: null,
         // --- Texte libre (chantier text, hors littéral — cf. types.ts) : Map dédiée

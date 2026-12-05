@@ -503,8 +503,8 @@ describe('_openInlinePanel (oi_cartographie.js:1032-1052)', () => {
         const panel = state._openInlinePanel({ lng: 5, lat: 6 }, '<i>x</i>', onMount);
 
         expect(map.getContainer).toHaveBeenCalled();
-        expect(panel.style.left).toBe('50px'); // project(): lng*10
-        expect(panel.style.top).toBe('34px'); // lat*10 - 26
+        expect(panel.style.left).toBe('8px');
+        expect(panel.style.top).toBe('34px');
         expect(map.on).toHaveBeenCalledWith('move', expect.any(Function));
         expect(map.on).toHaveBeenCalledWith('zoom', expect.any(Function));
         expect(state._inlinePanel).toBe(panel);

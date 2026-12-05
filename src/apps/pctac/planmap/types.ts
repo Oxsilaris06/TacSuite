@@ -187,7 +187,7 @@ export interface ShapeTarget { id: string; zone: boolean }
 export interface ShapeTargetHit extends ShapeTarget { grab: boolean }
 
 /** Poignée de manipulation (planMap.js:3203-3231). */
-export type HandleRole = 'move' | 'corner' | 'edge' | 'endpoint' | 'textresize' | 'label' | 'labelrot';
+export type HandleRole = 'move' | 'corner' | 'edge' | 'endpoint' | 'vertex' | 'textresize' | 'label' | 'labelrot';
 export interface ShapeHandle {
     role: HandleRole;
     index: number;

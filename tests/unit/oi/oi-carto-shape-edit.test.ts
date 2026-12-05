@@ -545,13 +545,13 @@ describe('_shapePointerDown — mesures/anneaux : clic-sélection sans drag', ()
 });
 
 describe('_selectShape — mesures/anneaux : toolbar sans poignées', () => {
-    it("type 'measure' sélectionnée : toolbar (couleur+supprimer) mais AUCUNE poignée", () => {
+    it("type 'measure' sélectionnée : toolbar (couleur+supprimer) et une poignée par point", () => {
         const measure: OiCartoShape = { id: 'm1', type: 'measure', color: '#ef4444', coords: [[0, 0], [1, 1]], totalM: 100 };
         const { fake } = makeFakeThis({ shapes: [measure] });
 
         fake._selectShape('m1');
 
-        expect(fake._handleMarkers).toHaveLength(0);
+        expect(fake._handleMarkers).toHaveLength(2);
         expect(fake._shapeToolbarMarker).not.toBeNull();
     });
 

@@ -45,7 +45,7 @@ export interface ShapeGestureLngLat { lng: number; lat: number }
 
 /** Rôle d'une poignée de manipulation (planMap.js:3203-3231).
  *  `label` / `labelrot` : déplacement du nom le long du tracé et rotation. */
-export type ShapeHandleRole = 'move' | 'corner' | 'edge' | 'endpoint' | 'textresize' | 'label' | 'labelrot';
+export type ShapeHandleRole = 'move' | 'corner' | 'edge' | 'endpoint' | 'vertex' | 'textresize' | 'label' | 'labelrot';
 
 /** Poignée calculée : où la rendre, quel curseur, quel geste au drag.
  *  `offset` : décalage pixel du marker, quand la poignée ne doit pas être
@@ -77,6 +77,7 @@ export interface ShapeGestureShape {
     labelT?: number | undefined;
     /** Rotation du label en degrés. Absent = 0. */
     labelRot?: number | undefined;
+    totalM?: number | undefined;
 }
 
 /**
@@ -454,6 +455,10 @@ export function shapeHandles(s: ShapeGestureShape): ShapeHandleSpec[] {
         handles.push({ role: 'edge', index: 0, lngLat: { lng: e[0], lat: e[1] }, cursor: 'ew-resize' });
         // poignée "centre" pour visualiser, drag = move
         handles.push({ role: 'move', index: -1, lngLat: { lng: c[0], lat: c[1] }, cursor: 'move' });
+    } else if (s.type === 'measure') {
+        shapeCoords(s).forEach((p, i) => {
+            handles.push({ role: 'vertex', index: i, lngLat: { lng: p[0], lat: p[1] }, cursor: 'grab' });
+        });
     } else if (s.type === 'text') {
         // une seule poignée bottom-right pour ajuster la taille de la police
         const c = coordAt(s, 0);
@@ -619,6 +624,11 @@ export function startHandleGesture<S extends ShapeGestureShape, M>(
             const coords = shapeCoords(original).slice();
             coords[index] = curArr;
             tb.coords = coords;
+        } else if (t.type === 'measure' && role === 'vertex') {
+            const coords = shapeCoords(original).slice();
+            coords[index] = curArr;
+            tb.coords = coords;
+            tb.totalM = undefined;
         } else if (t.type === 'rectangle' && role === 'corner') {
             // pivot = coin diagonalement opposé
             const opposite = coordAt(original, (index + 2) % 4);

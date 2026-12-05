@@ -646,7 +646,7 @@ describe('_renderShapes (planMap.js:2604-2665)', () => {
         expect(mocks.updateFloatingToolbarPos).toHaveBeenCalledTimes(1);
     });
 
-    it('les formes "measure" produisent une feature SANS shapeId (non sélectionnable)', () => {
+    it('les formes "measure" portent leur shapeId (sélectionnables, éditables, supprimables)', () => {
         const shape = makeShape({ id: 'm1', type: 'measure', coords: [[2, 48], [3, 49]] });
         const { fake, map } = makeFakeThis({ shapes: [shape] });
         const src = { setData: vi.fn() };
@@ -656,7 +656,7 @@ describe('_renderShapes (planMap.js:2604-2665)', () => {
 
         const arg = src.setData.mock.calls[0]?.[0] as GeoJSON.FeatureCollection;
         const feat = arg.features[0];
-        expect(feat?.properties?.shapeId).toBeUndefined();
+        expect(feat?.properties?.shapeId).toBe('m1');
     });
 
     it('une forme "measure" avec moins de 2 points ne produit aucune feature', () => {

@@ -128,6 +128,8 @@ import { oiState } from '@oi/state.js';
 import { acquirePdfLock, releasePdfLock } from '@oi/pdf/generation-lock.js';
 import { currentOiPdfOptions } from '@oi/pdf/options.js';
 import { OiScriptsCancelledError } from '@oi/pdf/theme.js';
+import { roleIconHtml } from '@oi/role-icon.js';
+import { watchVehicleSummary } from '@oi/vehicle-summary.js';
 import { confirmDialog, promptDialog, toast } from '@shared/feedback.js';
 import { esc } from '@shared/ui-platform.js';
 import type { OiFormData, OiMemberConfig, OiPatracMember } from '@shared/types/contracts.js';
@@ -176,7 +178,7 @@ function addPatracdvrRow(vehicleName: string, members: readonly Partial<OiPatrac
 
     row.innerHTML = `
                 <div class="vehicle-header">
-                    <span class="vehicle-name" data-action="rename-vehicle" title="Cliquer pour renommer">${esc(vehicleName)}</span>
+                    <span class="vehicle-title"><span class="material-symbols-outlined vehicle-icon" aria-hidden="true">local_taxi</span><span class="vehicle-name" data-action="rename-vehicle" title="Toucher pour renommer">${esc(vehicleName)}</span><span class="vehicle-badges"></span></span>
                     <button type="button" class="remove-btn" title="Supprimer le véhicule" aria-label="Supprimer le véhicule"><span class="material-symbols-outlined">close</span></button>
                 </div>
                 <div class="patracdvr-members-container"></div>`;
@@ -224,6 +226,7 @@ function addPatracdvrRow(vehicleName: string, members: readonly Partial<OiPatrac
     if (membersContainer) wireDropContainer(membersContainer);
 
     members.forEach(memberData => addPatracdvrMember(membersContainer, memberData));
+    watchVehicleSummary(row);
     window.syncDomToStore();
     updateArticulationDisplay();
 }
@@ -470,22 +473,16 @@ function updateMemberButtonVisuals(btn: HTMLElement): void {
 
     const cellDisplay = cellule !== 'Sans' ? cellule : '';
     // NOUVEAU: Affichage DIR
-    const dirDisplay = dir ? `<br><span class="dir-info">DIR: ${esc(dir)}</span>` : '';
+    const dirDisplay = dir ? `<span class="dir-info"><span class="material-symbols-outlined" aria-hidden="true">cell_tower</span>${esc(dir)}</span>` : '';
 
-    // Gestion multi-fonctions pour l'affichage (troncature si trop long)
     let functionDisplay = '';
-    if (fonction !== 'Sans') {
+    if (fonction && fonction !== 'Sans') {
         const funcs = fonction.split(', ');
-        if (funcs.length > 1) {
-            functionDisplay = ` / ${funcs[0]} +${funcs.length - 1}`;
-        } else {
-            functionDisplay = ` / ${fonction}`;
-        }
+        functionDisplay = funcs.length > 1 ? `${funcs[0]} +${funcs.length - 1}` : fonction;
     }
+    const detail = [cellDisplay, functionDisplay].filter(Boolean).join(' · ');
 
-    const separation = (cellDisplay && functionDisplay) ? '' : '';
-
-    btn.innerHTML = `<span class="trigramme">${esc(trigramme)}</span><span class="fonction">${esc(cellDisplay + separation + functionDisplay)}</span>${dirDisplay}`;
+    btn.innerHTML = `${roleIconHtml(fonction, cellule)}<span class="trigramme">${esc(trigramme)}</span><span class="fonction">${esc(detail)}</span>${dirDisplay}`;
 
     // Si le membre est dans le conteneur "Personnel à attribuer", on masque la fonction/cellule.
     if (btn.closest('#unassigned_members_container')) {
@@ -1011,7 +1008,7 @@ export function openQuickEditModal(memberId: string): void {
     const dirDiv = document.createElement('div');
     dirDiv.className = 'quick-edit-category';
     dirDiv.innerHTML = `
-        <h5>DIR (Canal Radio)</h5>
+        <h5><span class="material-symbols-outlined icon-align-mid" aria-hidden="true">cell_tower</span> Radio</h5>
         <input type="text" id="modal_quick_edit_dir_input" placeholder="Ex: 42"
                value="${esc(modalTempData.dir || '')}"
                style="padding: 12px; font-size: 1.1em; width:100%; box-sizing:border-box; background: var(--bg-interactive); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">

@@ -48,6 +48,7 @@ import { toast } from '@shared/feedback.js';
 import { circlePolygon as sharedCirclePolygon, rectPolygon as sharedRectPolygon } from '@shared/geo-shapes.js';
 
 import type { LngLatTuple, OICartoInternal, OiCartoDrawTool, OiCartoShape } from './types.js';
+import { loadPlanLocked } from './plan-toggles.js';
 
 export const DrawMethods = {
     // oi_cartographie.js:1314-1364
@@ -146,6 +147,12 @@ export const DrawMethods = {
         if (undoBtn) undoBtn.onclick = () => this._undo();
         const redoBtn = document.getElementById('oi_carto_draw_redo');
         if (redoBtn) redoBtn.onclick = () => this._redo();
+        const diamBtn = document.getElementById('oi_carto_draw_diameter_toggle');
+        if (diamBtn) diamBtn.onclick = () => this._toggleGlobalDiameter();
+        const lockBtn = document.getElementById('oi_carto_draw_lock');
+        if (lockBtn) lockBtn.onclick = () => this._toggleGlobalLock();
+        this._planLocked = loadPlanLocked();
+        this._updateLockButton();
 
         // Boutons du tracé de précision (réticule central, mobile) — parité
         // PC-Tac `@pctac/planmap/draw-layers.ts:302-372`. Les événements passés
@@ -301,7 +308,7 @@ export const DrawMethods = {
         // sans l'annotation, le littéral `[e.lngLat.lng, e.lngLat.lat]` s'infère
         // `number[]`, incompatible avec `LngLatTuple`.
         const lngLat: LngLatTuple = [e.lngLat.lng, e.lngLat.lat];
-        this.drawState = { start: lngLat, current: lngLat };
+        this.drawState = this.drawTool === 'freehand' ? { start: lngLat, current: lngLat, points: [lngLat] } : { start: lngLat, current: lngLat };
     },
 
     // oi_cartographie.js:1445-1468
@@ -319,7 +326,14 @@ export const DrawMethods = {
         // idem `_handleDrawDown` — annotation requise pour `LngLatTuple`.
         const cursor: LngLatTuple = [e.lngLat.lng, e.lngLat.lat];
         drawState.current = cursor;
-        if (this.drawTool === 'line') {
+        if (this.drawTool === 'freehand' && drawState.points) {
+            drawState.points.push(cursor);
+            this._renderPreview({
+                type: 'Feature',
+                geometry: { type: 'LineString', coordinates: drawState.points },
+                properties: { color: this.drawColor },
+            });
+        } else if (this.drawTool === 'line') {
             this._renderPreview({
                 type: 'Feature',
                 geometry: { type: 'LineString', coordinates: [drawState.start, cursor] },
@@ -367,7 +381,12 @@ export const DrawMethods = {
             this._clearPreview();
             return;
         }
-        if (this.drawTool === 'line') {
+        if (this.drawTool === 'freehand') {
+            const pts = (drawState.points ?? [start]).slice();
+            const last = pts[pts.length - 1];
+            if (!last || last[0] !== end[0] || last[1] !== end[1]) pts.push(end);
+            this._finishShape({ id: 'shape_' + Date.now(), type: 'line', color: this.drawColor, coords: pts });
+        } else if (this.drawTool === 'line') {
             this._finishShape({ id: 'shape_' + Date.now(), type: 'line', color: this.drawColor, coords: [start, end] });
         } else if (this.drawTool === 'rectangle') {
             this._finishShape({ id: 'shape_' + Date.now(), type: 'rectangle', color: this.drawColor, coords: this._rectPolygon(start, end) });
@@ -451,6 +470,7 @@ export const DrawMethods = {
         // complet sans avoir à connaître les 3 sous-systèmes de rendu.
         this._renderShapeTexts();
         this._renderCommittedMeasures();
+        this._renderDiameters();
     },
 
     // oi_cartographie.js:1524-1535 — ÉCART DE FOND (chantier shape-edit,

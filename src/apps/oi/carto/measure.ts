@@ -87,7 +87,7 @@ function formatBearing(deg: number): string {
 }
 
 // @pctac/planmap/geo.ts:2723-2728
-function formatDistance(m: number): string {
+export function formatDistance(m: number): string {
     if (!isFinite(m) || m <= 0) return '';
     if (m < 1) return `${(m * 100).toFixed(0)} cm`;
     if (m < 1000) return `${Math.round(m)} m`;
