@@ -484,10 +484,6 @@ function updateMemberButtonVisuals(btn: HTMLElement): void {
 
     btn.innerHTML = `${roleIconHtml(fonction, cellule)}<span class="trigramme">${esc(trigramme)}</span><span class="fonction">${esc(detail)}</span>${dirDisplay}`;
 
-    // Si le membre est dans le conteneur "Personnel à attribuer", on masque la fonction/cellule.
-    if (btn.closest('#unassigned_members_container')) {
-        btn.innerHTML = `<span class="trigramme">${esc(trigramme)}</span>`;
-    }
 }
 
 // patrac.js:324-330

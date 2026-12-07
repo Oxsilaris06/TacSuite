@@ -388,7 +388,7 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
         expect(btn.querySelector('.fonction')?.textContent).toContain('Inter');
     });
 
-    it('updateMemberButtonVisuals masque fonction/cellule dans #unassigned_members_container', async () => {
+    it('updateMemberButtonVisuals garde icône, fonction et cellule dans #unassigned_members_container', async () => {
         setupDom();
         await import('@oi/patrac.js');
         window.syncDomToStore = vi.fn();
@@ -404,7 +404,8 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
         window.updateMemberButtonVisuals(btn);
 
         expect(btn.querySelector('.trigramme')?.textContent).toBe('MSK');
-        expect(btn.querySelector('.fonction')).toBeNull();
+        expect(btn.querySelector('.fonction')?.textContent).toBe('India 3 · Inter');
+        expect(btn.querySelector('.role-icon')).not.toBeNull();
     });
 
     it('setupQuickEditPanel crée une ligne .qe-row par entrée de quickEditMapping', async () => {
