@@ -4440,13 +4440,14 @@ textarea[aria-invalid="true"]:focus-visible {
                le repère de position: fixed ; elle ne persiste plus une fois finie. */
             .wizard-step[data-oi-section="patracdvr"].active { animation-fill-mode: backwards; opacity: 1; }
             .patrac-actions {
-                --pa-btn: clamp(34px, 6.4vh, 60px);
+                --pa-w: clamp(220px, calc((100vw - 880px) / 2 - 40px), 280px);
+                --pa-btn: clamp(38px, 7.6vh, 76px);
                 --pa-gap: clamp(4px, 1vh, 12px);
                 position: fixed;
                 top: 50%;
                 transform: translateY(-50%);
-                left: calc((100vw - 880px) / 2 - 260px);
-                width: 240px;
+                left: calc((100vw - 880px) / 2 - 20px - var(--pa-w));
+                width: var(--pa-w);
                 z-index: 70;
             }
             .patrac-actions-inner { position: relative; display: flex; flex-direction: column; gap: var(--pa-gap); }
@@ -4463,16 +4464,16 @@ textarea[aria-invalid="true"]:focus-visible {
                 justify-content: flex-start !important;
                 gap: 10px;
                 line-height: 1.1;
-                font-size: clamp(13px, 1.9vh, 17px);
+                font-size: clamp(14px, 2.3vh, 21px);
             }
-            .patrac-actions button .material-symbols-outlined { font-size: clamp(18px, 2.6vh, 24px); margin: 0 !important; }
+            .patrac-actions button .material-symbols-outlined { font-size: clamp(20px, 3vh, 30px); margin: 0 !important; }
             .patrac-actions #vehicle_creation_buttons,
             .patrac-actions #cell_batch_buttons {
                 display: grid !important;
                 grid-template-columns: 1fr !important;
                 gap: var(--pa-gap) !important;
             }
-            .patrac-actions h4.mt-20 { margin-block: calc(var(--pa-gap) * 1.5) 0; font-size: clamp(12px, 1.7vh, 15px); }
+            .patrac-actions h4.mt-20 { margin-block: calc(var(--pa-gap) * 1.5) 0; font-size: clamp(12px, 1.9vh, 17px); }
 
             /* Déplacement groupé ouvert : son panneau remplace le bas de la
                colonne (ajouts et cellules), sans cadre, mêmes boutons. */
@@ -4507,7 +4508,7 @@ textarea[aria-invalid="true"]:focus-visible {
                 --rows: 20;
                 position: fixed;
                 top: calc(50% - 50vh + 16px);
-                left: calc(880px + 280px + 240px);
+                left: calc(50vw + 440px + var(--pa-w));
                 transform: translateX(-100%);
                 width: max-content;
                 margin: 0;
