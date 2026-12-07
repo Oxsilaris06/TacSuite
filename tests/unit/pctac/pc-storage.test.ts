@@ -32,6 +32,12 @@ import {
   CUSTOM_PAX_KEY,
 } from '../../../src/apps/pctac/config.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    sourceWithinLimits: async () => true,
+}));
+
 describe('Storage — saveTpAssociation indexée par couleur (storage.js:57)', () => {
   beforeEach(() => {
     localStorage.clear();
