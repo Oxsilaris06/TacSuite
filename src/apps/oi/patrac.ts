@@ -849,6 +849,12 @@ function patracBatchShowTargets(): void {
     u.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">logout</span> Non affectés';
     u.onclick = () => patracBatchUnassign();
     wrap.appendChild(u);
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'add-btn patrac-batch-target-btn patrac-batch-trash';
+    t.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">delete_forever</span> Corbeille';
+    t.onclick = () => void patracBatchTrash();
+    wrap.appendChild(t);
 
     wrap.style.display = 'flex';
 }
@@ -910,6 +916,33 @@ function patracBatchUnassign(): void {
     persistAfterDrag();
     _patracBatchUpdateBar();
     if (moved) toast(moved + ' PAX désattribué(s).', { kind: 'success' });
+}
+
+/** Supprime définitivement les PAX sélectionnés, après confirmation qui les nomme. */
+async function patracBatchTrash(): Promise<void> {
+    const els = Array.from(_patracBatchSel).map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
+    if (!els.length) return;
+    const names = els.map(el => el.dataset.trigramme || '?').join(', ');
+    const confirmed = await confirmDialog({
+        message: `Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT ${els.length > 1 ? 'les membres' : 'le membre'} ${names} de la session ?`,
+        confirmLabel: 'Supprimer',
+        danger: true,
+    });
+    if (!confirmed) return;
+    els.forEach(el => {
+        if (oiState.activeMemberId === el.id) {
+            oiState.activeMemberId = null;
+            const quickEditPanel = document.getElementById('quickEditPanel') as HTMLElement | null;
+            if (quickEditPanel) quickEditPanel.style.display = 'none';
+        }
+        el.remove();
+    });
+    _patracBatchSel.clear();
+    const wrap = document.getElementById('patracBatchTargets') as HTMLElement | null;
+    if (wrap) wrap.style.display = 'none';
+    persistAfterDrag();
+    _patracBatchUpdateBar();
+    toast(els.length + ' PAX supprimé(s).', { kind: 'success' });
 }
 
 /** Vide la sélection courante (sans quitter le mode). */

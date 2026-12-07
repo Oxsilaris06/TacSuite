@@ -4600,3 +4600,8 @@ textarea[aria-invalid="true"]:focus-visible {
     .patrac-side #trashCan .material-symbols-outlined { font-size: 28px; color: var(--danger-red); margin: 0; }
     .wizard-step[data-oi-section="patracdvr"].active:has(#patracBatchBar:not([style*="none"])) #trashCan { display: none; }
 }
+
+/* Déplacement groupé : cible « Corbeille » en rouge. */
+.patrac-batch-target-btn.patrac-batch-trash { border-color: var(--danger-red); color: var(--danger-red); }
+.patrac-batch-target-btn.patrac-batch-trash .material-symbols-outlined { color: var(--danger-red); }
+.patrac-batch-target-btn.patrac-batch-trash:hover { background-color: var(--danger-bg); }

@@ -408,6 +408,31 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
         expect(btn.querySelector('.role-icon')).not.toBeNull();
     });
 
+    it('déplacement groupé : « Corbeille » supprime les PAX sélectionnés après confirmation nominative', async () => {
+        setupDom();
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+        document.body.insertAdjacentHTML('beforeend', '<div id="patracBatchTargets" style="display:none"></div>');
+        const row = document.createElement('div');
+        document.body.appendChild(row);
+        const a = must(window.addPatracdvrMember(row, { trigramme: 'AAA', cellule: 'India 1' }));
+        const b = must(window.addPatracdvrMember(row, { trigramme: 'BBB', cellule: 'India 1' }));
+        window.togglePatracBatchMode(true);
+        a.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        window.patracBatchShowTargets();
+        const trash = [...document.querySelectorAll<HTMLButtonElement>('#patracBatchTargets button')].find((x) => x.textContent?.includes('Corbeille'));
+        expect(trash).toBeDefined();
+        confirmDialogSpy.mockClear();
+        trash!.click();
+        await vi.waitFor(() => expect(document.body.contains(a)).toBe(false));
+        expect(document.body.contains(b)).toBe(false);
+        expect(confirmDialogSpy).toHaveBeenCalledWith(expect.objectContaining({
+            message: 'Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT les membres AAA, BBB de la session ?',
+            danger: true,
+        }));
+    });
+
     it('setupQuickEditPanel crée une ligne .qe-row par entrée de quickEditMapping', async () => {
         setupDom();
         const { setupQuickEditPanel } = await import('@oi/patrac.js');
