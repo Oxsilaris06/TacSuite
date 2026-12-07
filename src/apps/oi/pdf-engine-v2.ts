@@ -51,6 +51,9 @@ import { formatBytes, type PdfSortie } from '@shared/pdf-options.js';
 import { currentOiPdfOptions } from '@oi/pdf/options.js';
 import { acquirePdfLock, releasePdfLock } from '@oi/pdf/generation-lock.js';
 import { notePhotoIssue } from '@oi/photo-bilan.js';
+import { blobPhotosVersion, preparedBlob, type PrepOptions } from '@oi/pdf/preview-prep.js';
+import { forgetPagesAfter, imageOpsOf, rasterPage } from '@oi/pdf/preview-pages.js';
+import { resumePreviewPrewarm } from '@oi/pdf/preview-prewarm.js';
 
 // Mission « robustesse alignement » (édition en place, cf. JSDoc `pdf-preview-
 // edit.ts`) — hook de mesure, JAMAIS lu par le code applicatif : posé après
@@ -124,6 +127,11 @@ async function defaultBuildBlob(data: OiPdfCollectedData, opts: { format: OiPdfF
     return buildOiPdfBlob(data, opts);
 }
 
+/** Couture de test fournie : appelée telle quelle. Sinon, le PDF déjà préparé pour ces mêmes entrées est repris. */
+function buildPreviewBlob(data: OiPdfCollectedData, opts: PrepOptions, deps: OiPdfBuildDeps | undefined): Promise<Blob> {
+    return deps?.buildBlob ? deps.buildBlob(data, opts) : preparedBlob(data, opts, defaultBuildBlob);
+}
+
 /**
  * Index d'ancrage texte → champ (édition en place, mission « régression
  * édition ») — `engine-v3.ts::buildOiPdfBlob` ne renvoie qu'un `Blob` (aucun
@@ -160,6 +168,24 @@ function yieldToMain(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** pdf.js et son worker, chargés à la demande. */
+async function loadPdfJs(): Promise<typeof import('pdfjs-dist/legacy/build/pdf.mjs')> {
+    // Build `legacy/` de pdf.js, PAS le build moderne (`pdfjs-dist` tout court) :
+    // ce dernier appelle `Promise.withResolvers` (27 sites) et `Object.hasOwn`
+    // SANS repli, APIs absentes de Firefox ESR 115 et de tout Chrome/Edge
+    // antérieur à la 119 — exactement le genre de navigateur figé par stratégie
+    // de groupe sur le parc Gendarmerie (SPEC §1). Le reste de TacSuite y
+    // survit (Vite transpile la SYNTAXE), mais pdf.js est copié verbatim :
+    // c'est le SEUL module qui exige des APIs runtime récentes, d'où un aperçu
+    // en échec alors que tout le reste fonctionne. Le build `legacy/` embarque
+    // les polyfills core-js correspondants pour +110 Ko au total (main +60 Ko,
+    // worker +50 Ko) — sous le plafond Workbox de 3 Mo/fichier.
+    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url')).default;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+    return pdfjsLib;
+}
+
 /**
  * Rend CHAQUE page du blob PDF dans un `<canvas>`, progressivement, à
  * l'intérieur de `container` (déjà attaché au DOM — sa largeur mesurée pilote
@@ -182,19 +208,9 @@ function yieldToMain(): Promise<void> {
  * clics partout ailleurs.
  */
 async function defaultRenderPdf(blob: Blob, container: HTMLElement, progress: OiPdfRenderProgress, editAnchors: OiPdfEditAnchor[]): Promise<void> {
-    // Build `legacy/` de pdf.js, PAS le build moderne (`pdfjs-dist` tout court) :
-    // ce dernier appelle `Promise.withResolvers` (27 sites) et `Object.hasOwn`
-    // SANS repli, APIs absentes de Firefox ESR 115 et de tout Chrome/Edge
-    // antérieur à la 119 — exactement le genre de navigateur figé par stratégie
-    // de groupe sur le parc Gendarmerie (SPEC §1). Le reste de TacSuite y
-    // survit (Vite transpile la SYNTAXE), mais pdf.js est copié verbatim :
-    // c'est le SEUL module qui exige des APIs runtime récentes, d'où un aperçu
-    // en échec alors que tout le reste fonctionne. Le build `legacy/` embarque
-    // les polyfills core-js correspondants pour +110 Ko au total (main +60 Ko,
-    // worker +50 Ko) — sous le plafond Workbox de 3 Mo/fichier.
-    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&url')).default;
-    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+    const pdfjsLib = await loadPdfJs();
+    const imageOps = imageOpsOf(pdfjsLib.OPS as unknown as Record<string, number>);
+    const photosStamp = blobPhotosVersion(blob);
 
     const data = new Uint8Array(await blob.arrayBuffer());
     const loadingTask = pdfjsLib.getDocument({ data });
@@ -227,19 +243,15 @@ async function defaultRenderPdf(blob: Blob, container: HTMLElement, progress: Oi
             pageEl.style.width = `${viewport.width / dpr}px`;
             pageEl.style.height = `${viewport.height / dpr}px`;
 
-            const canvas = document.createElement('canvas');
+            const canvas = await rasterPage(page, pageNumber, viewport, photosStamp, imageOps);
+            if (progress.isCancelled()) return;
             canvas.className = 'pdf-preview-canvas';
-            canvas.width = Math.ceil(viewport.width);
-            canvas.height = Math.ceil(viewport.height);
 
             const overlay = document.createElement('div');
             overlay.className = 'pdf-preview-page-overlay';
 
             pageEl.append(canvas, overlay);
             container.appendChild(pageEl);
-
-            await page.render({ canvas, viewport }).promise;
-            if (progress.isCancelled()) return;
 
             // Régénère l'aperçu complet après correction (§2 point 5 SPEC) — pas
             // de `deps` : ce chemin n'existe QUE dans la vraie implémentation
@@ -249,6 +261,7 @@ async function defaultRenderPdf(blob: Blob, container: HTMLElement, progress: Oi
             progress.onProgress(pageNumber, total);
             if (pageNumber < total) await yieldToMain();
         }
+        forgetPagesAfter(total);
         window.__oiPdfEditDebug = {
             anchorsTotal: editAnchors.length,
             stats: editMatchState.stats,
@@ -439,8 +452,7 @@ async function runOpenPreview(deps?: OiPdfBuildDeps): Promise<void> {
 
         updateStatus('Préparation des images…');
         updateStatus('Composition du document…');
-        const buildBlob = deps?.buildBlob ?? defaultBuildBlob;
-        const blob = await buildBlob(data, { format, sortie: currentOiPdfOptions().sortie });
+        const blob = await buildPreviewBlob(data, { format, sortie: currentOiPdfOptions().sortie }, deps);
         builtBlob = blob;
         // Le verrou couvre la construction (photos, pdfmake : le pic mémoire),
         // pas l'affichage pdf.js : un lecteur bloqué ne doit jamais empêcher
@@ -484,6 +496,7 @@ async function runOpenPreview(deps?: OiPdfBuildDeps): Promise<void> {
             },
             editAnchors,
         );
+        if (!isCancelled()) resumePreviewPrewarm();
     } catch (error) {
         console.error('Preview Error:', error);
         // R4 : « Corriger la saisie » est un choix, pas une panne ; le dernier
@@ -558,6 +571,54 @@ async function runOpenPreview(deps?: OiPdfBuildDeps): Promise<void> {
 // conservant, sur l'export LOCAL, le type inféré plus précis avec le
 // paramètre `deps` optionnel (couture de test de `openPreview`/
 // `openPresentInPlace`, même précédent que `downloadOiPdfV3({ collect })`).
+/** Dessine à l'avance les pages de `blob`, à la largeur que prendra l'aperçu (fenêtre entière). */
+async function prerenderPages(blob: Blob, isStale: () => boolean): Promise<void> {
+    const pdfjsLib = await loadPdfJs();
+    const imageOps = imageOpsOf(pdfjsLib.OPS as unknown as Record<string, number>);
+    const photosStamp = blobPhotosVersion(blob);
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
+    try {
+        const doc = await loadingTask.promise;
+        const width = document.documentElement.clientWidth || 800;
+        const dpr = window.devicePixelRatio || 1;
+        for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+            if (isStale()) return;
+            const page = await doc.getPage(pageNumber);
+            const scale = width / page.getViewport({ scale: 1 }).width;
+            await rasterPage(page, pageNumber, page.getViewport({ scale: scale * dpr }), photosStamp, imageOps);
+            await yieldToMain();
+        }
+        forgetPagesAfter(doc.numPages);
+    } finally {
+        void loadingTask.destroy();
+    }
+}
+
+/**
+ * Prépare l'aperçu avant son ouverture : PDF du thème, format et sortie choisis,
+ * pages dessinées, puis photos prêtes pour l'autre format. Seul ce qui a changé est refait.
+ */
+export async function prewarmPreview(isStale: () => boolean): Promise<void> {
+    const data = await PDFEngineV2.collectAllData();
+    if (isStale()) return;
+    const format = currentPdfFormat();
+    const { sortie } = currentOiPdfOptions();
+    const blob = await preparedBlob(data, { format, sortie }, defaultBuildBlob);
+    if (isStale()) return;
+    await prerenderPages(blob, isStale);
+    if (isStale()) return;
+    const { normalizePhotos } = await import('@oi/pdf/engine-v3.js');
+    await normalizePhotos(data.photosBase64, undefined, { format: format === 'a4' ? '16:9' : 'a4', sortie });
+}
+
+/** Préparation permise : onglet visible, aperçu fermé, aucune génération en cours. */
+export function canPrewarmPreview(): boolean {
+    const preview = document.getElementById('presentationModal') as HTMLDialogElement | null;
+    const loader = document.getElementById('pdfLoadingModal');
+    const busy = !!loader && loader.style.display !== '' && loader.style.display !== 'none';
+    return !document.hidden && !preview?.open && !busy;
+}
+
 export const PDFEngineV2 = {
     /**
      * Lance l'aperçu dans `#presentationModal` : construit le MÊME blob PDF
@@ -606,8 +667,7 @@ export const PDFEngineV2 = {
 
             updateStatus('Préparation des images…');
             updateStatus('Composition du document…');
-            const buildBlob = deps?.buildBlob ?? defaultBuildBlob;
-            const blob = await buildBlob(data, { format, sortie: currentOiPdfOptions().sortie });
+            const blob = await buildPreviewBlob(data, { format, sortie: currentOiPdfOptions().sortie }, deps);
 
             const url = URL.createObjectURL(blob);
             const win = window.open(url, '_blank');

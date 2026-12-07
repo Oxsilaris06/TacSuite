@@ -160,7 +160,7 @@ import { buildLogsHtml } from '@oi/log-window.js';
 // traitement que src/apps/pctac/main.ts §5.3 étape 1 (P4.B). ──────────────
 import { registerServiceWorker } from '@shared/register-sw.js';
 import { toast } from '@shared/feedback.js';
-import { initStorageGuard } from '@oi/init.js';
+import { initStorageGuard, Store } from '@oi/init.js';
 registerServiceWorker('oi');
 
 // ── §12.1 étape 2 — Polices auto-hébergées (zéro CDN Google Fonts, P0.FIX). ─
@@ -234,6 +234,8 @@ import '@oi/dessin.js';
 // déjà couvert, zéro action ici.
 import '@oi/carto/index.js'; // pose window.OICarto + auto-câble #cartographyBtn (carto/index.ts:61-71)
 import { initPdfLoaderOrb } from '@oi/loader.js';
+import { initPreviewPrewarm } from '@oi/pdf/preview-prewarm.js';
+import { canPrewarmPreview, prewarmPreview } from '@oi/pdf-engine-v2.js';
 import { initSectionControls } from '@oi/sections-ui.js';
 import { mountAnnotationModal } from '@shared/annotation-modal.js';
 
@@ -444,6 +446,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Sphère d'attente du chargeur PDF. Posée AVANT toute étape : une
     // génération déclenchée tôt doit la trouver en place.
     initPdfLoaderOrb();
+    initPreviewPrewarm(prewarmPreview, canPrewarmPreview, (onChange) => { Store.subscribe(onChange); });
     // Persistance du stockage (décision 28) : la demande vaut pour l'origine,
     // donc l'OI la fait à son tour. Fire-and-forget, ne bloque rien.
     initStorageGuard();

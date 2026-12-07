@@ -386,30 +386,31 @@ async function runWithConcurrency<T, R>(
     return results;
 }
 
-/** Résultats de normalisation de la dernière génération : un aperçu régénéré, puis le téléchargement, ne redécodent pas les mêmes photos. */
-let photoCache = new Map<string, string | null>();
-let photoCacheUsed = new Set<string>();
+/**
+ * Normalisations déjà faites, par photo source (data URL comparée en entier : aucune collision possible) puis par réglage.
+ * Promesse partagée : l'aperçu et sa préparation en arrière-plan ne décodent jamais deux fois la même photo.
+ * Tous formats et sorties confondus ; une source absente de la dernière génération est oubliée.
+ */
+const photoCache = new Map<string, Map<string, Promise<string | null>>>();
 
-async function sourceDigest(dataUrl: string): Promise<string | null> {
-    const subtle = globalThis.crypto?.subtle;
-    if (!subtle) return null;
-    try {
-        const hash = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(dataUrl)));
-        return Array.from(hash, (o) => o.toString(16).padStart(2, '0')).join('');
-    } catch {
-        return null;
+function normalizeOnePhotoCached(id: string, dataUrl: string, pass: PhotoPass, box: { width: number; height: number }): Promise<string | null> {
+    const key = `${id}|${pass.ppi}|${pass.quality}|${pass.forceReencode}|${box.width}x${box.height}`;
+    let bySetting = photoCache.get(dataUrl);
+    if (!bySetting) photoCache.set(dataUrl, (bySetting = new Map()));
+    let result = bySetting.get(key);
+    if (!result) {
+        const pending = normalizeOnePhoto(id, dataUrl, pass, box);
+        const settings = bySetting;
+        pending.catch(() => settings.delete(key));
+        bySetting.set(key, pending);
+        result = pending;
     }
+    return result;
 }
 
-async function normalizeOnePhotoCached(id: string, dataUrl: string, pass: PhotoPass, box: { width: number; height: number }): Promise<string | null> {
-    const digest = await sourceDigest(dataUrl);
-    if (digest === null) return normalizeOnePhoto(id, dataUrl, pass, box);
-    const key = `${digest}|${pass.ppi}|${pass.quality}|${pass.forceReencode}|${box.width}x${box.height}|${id}`;
-    photoCacheUsed.add(key);
-    if (photoCache.has(key)) return photoCache.get(key) ?? null;
-    const result = await normalizeOnePhoto(id, dataUrl, pass, box);
-    photoCache.set(key, result);
-    return result;
+function forgetAbsentSources(sources: ReadonlyArray<string>): void {
+    const kept = new Set(sources);
+    for (const source of photoCache.keys()) if (!kept.has(source)) photoCache.delete(source);
 }
 
 /** Une passe de normalisation de TOUTES les photos (première passe, puis
@@ -460,6 +461,7 @@ export async function normalizePhotos(
     options: NormalizePhotosOptions = {},
 ): Promise<Record<string, string>> {
     const entries = Object.entries(photosBase64);
+    forgetAbsentSources(entries.map(([, dataUrl]) => dataUrl));
     const sortie = options.sortie ?? 'impression';
     // Plus grande place d'une image dans l'OI : une page photo, sous son titre.
     const geo = pageGeometry(options.format ?? 'a4');
@@ -467,7 +469,6 @@ export async function normalizePhotos(
     const budgetBytes = PDF_IMAGE_PROFILES[sortie].budgetBytes;
     const photoBudget = budgetBytes === null ? null : Math.max(0, budgetBytes - PDF_NON_PHOTO_RESERVE_BYTES);
 
-    photoCacheUsed = new Set<string>();
     let pass = firstPhotoPass(sortie);
     let normalized = await normalizePhotosAtPass(entries, pass, box, onProgress);
     for (let passes = 1; passes < PHOTO_MAX_PASSES; passes++) {
@@ -482,7 +483,6 @@ export async function normalizePhotos(
         normalized = await normalizePhotosAtPass(entries, pass, box, onProgress);
     }
     console.info(`[PDF v3] photos normalisées (sortie ${sortie}, ${pass.ppi} ppi, qualité ${pass.quality})`);
-    photoCache = new Map([...photoCache].filter(([k]) => photoCacheUsed.has(k)));
 
     const out: Record<string, string> = {};
     for (const entry of normalized) {
