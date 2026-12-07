@@ -336,6 +336,29 @@ describe('normalizePhotos — voie moderne (createImageBitmap/OffscreenCanvas, d
         expect(result.big).toMatch(/^data:image\/jpeg;base64,/);
     });
 
+    it('photo inchangée entre deux générations : résultat réutilisé, aucun nouveau décodage', async () => {
+        const { createImageBitmapMock } = stubModernPipeline({ naturalWidth: 4000, naturalHeight: 2000 });
+        const { normalizePhotos } = await loadEngineV3();
+        const photos = { big: 'data:image/jpeg;base64,YmlnLWpwZWc=' };
+
+        const premier = await normalizePhotos(photos);
+        const second = await normalizePhotos({ ...photos });
+
+        expect(createImageBitmapMock).toHaveBeenCalledTimes(2);
+        expect(second).toEqual(premier);
+    });
+
+    it('photo modifiée (annotation) ou autre profil : recalculée', async () => {
+        const { createImageBitmapMock } = stubModernPipeline({ naturalWidth: 4000, naturalHeight: 2000 });
+        const { normalizePhotos } = await loadEngineV3();
+
+        await normalizePhotos({ big: 'data:image/jpeg;base64,YmlnLWpwZWc=' });
+        await normalizePhotos({ big: 'data:image/jpeg;base64,YW5ub3TDqWU=' });
+        await normalizePhotos({ big: 'data:image/jpeg;base64,YW5ub3TDqWU=' }, undefined, { sortie: 'partage' });
+
+        expect(createImageBitmapMock).toHaveBeenCalledTimes(6);
+    });
+
     it('sortie Partage : 150 ppi et qualité 0,72 (PDF_IMAGE_PROFILES.partage)', async () => {
         const { createImageBitmapMock, convertToBlobSpy } = stubModernPipeline({ naturalWidth: 2000, naturalHeight: 1500 });
         const { normalizePhotos } = await loadEngineV3();

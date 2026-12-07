@@ -138,6 +138,39 @@ describe('collecte réelle (collectAllData) : les pertes sont relevées', () => 
     });
 });
 
+describe('collecte réelle : fusion des annotations réutilisée d\'un aperçu à l\'autre', () => {
+    const fusion = (blob: Blob): Promise<Blob> => Promise.resolve(new Blob(['annotée-', blob], { type: 'image/png' }));
+
+    it('même photo, mêmes annotations : une seule fusion ; annotation modifiée : refusionnée', async () => {
+        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob(['x'], { type: 'image/jpeg' }) : undefined));
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        annotateMock.mockReset().mockImplementation(fusion);
+        Store.state.formData = formData();
+
+        const premier = await PDFEngineV2.collectAllData();
+        const second = await PDFEngineV2.collectAllData();
+        expect(annotateMock).toHaveBeenCalledTimes(1);
+        expect(second.photosBase64['img_chemin']).toBe(premier.photosBase64['img_chemin']);
+
+        const modifie = formData();
+        modifie.dynamic_photos!['photo_itin_ext_b1'] = [meta('img_chemin', '', JSON.stringify([{ id: 2, type: 'text', x: 5, y: 5, text: 'B', color: '#000', rotation: 0, size: 12 }]))];
+        Store.state.formData = modifie;
+        await PDFEngineV2.collectAllData();
+        expect(annotateMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('fusion en échec : jamais retenue, retentée au prochain aperçu', async () => {
+        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob(['y'], { type: 'image/jpeg' }) : undefined));
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        annotateMock.mockReset().mockRejectedValueOnce(new Error('canvas saturé')).mockImplementation(fusion);
+        Store.state.formData = formData();
+
+        await PDFEngineV2.collectAllData();
+        await PDFEngineV2.collectAllData();
+        expect(annotateMock).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe('téléchargement réel (downloadOiPdfV3) : bilan avant, annulation possible', () => {
     const pdfMake = { addVirtualFileSystem: vi.fn(), addFonts: vi.fn(), createPdf: vi.fn(() => ({ getBlob: async () => new Blob(['%PDF'], { type: 'application/pdf' }) })) };
 

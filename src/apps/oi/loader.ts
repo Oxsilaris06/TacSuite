@@ -19,7 +19,29 @@ function isVisible(el: HTMLElement): boolean {
     return el.style.display !== '' && el.style.display !== 'none';
 }
 
+function previewModal(): HTMLDialogElement | null {
+    return document.getElementById('presentationModal') as HTMLDialogElement | null;
+}
+
+/**
+ * L'aperçu est une modale : tout ce qui est hors d'elle devient inerte et passe dessous.
+ * Le chargeur s'ouvre alors lui-même en modale, au-dessus, avec sa propre sortie (Annuler, Échap).
+ */
+function syncAbovePreview(loader: HTMLElement): void {
+    if (!(loader instanceof HTMLDialogElement) || typeof loader.showModal !== 'function') return;
+    const above = isVisible(loader) && previewModal()?.open === true;
+    const cancel = document.getElementById('pdfLoadingCancelBtn');
+    if (cancel) cancel.hidden = !above;
+    if (above && !loader.open) loader.showModal();
+    else if (!above && loader.open) loader.close();
+}
+
+function cancelPreview(): void {
+    previewModal()?.close();
+}
+
 function sync(loader: HTMLElement): void {
+    syncAbovePreview(loader);
     if (isVisible(loader)) {
         // C9 — signale l'attente aux technologies d'assistance (role="status").
         loader.setAttribute('aria-busy', 'true');
@@ -40,6 +62,11 @@ export function initPdfLoaderOrb(): void {
     const loader = document.getElementById('pdfLoadingModal');
     if (!loader || typeof MutationObserver !== 'function') return;
 
+    document.getElementById('pdfLoadingCancelBtn')?.addEventListener('click', cancelPreview);
+    loader.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        cancelPreview();
+    });
     new MutationObserver(() => sync(loader)).observe(loader, {
         attributes: true,
         attributeFilter: ['style'],

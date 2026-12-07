@@ -3075,6 +3075,10 @@
             color: var(--text-muted);
         }
 
+        .pdf-loading-cancel {
+            margin-top: 16px;
+        }
+
         /* ==========================================================================
    ACCESSIBILITÉ (A11y)
    Désactivation des animations si l'utilisateur a activé "Réduire les animations"

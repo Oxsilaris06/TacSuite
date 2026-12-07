@@ -106,6 +106,16 @@ interface OiPdfBuildDeps {
     renderPdf?: (blob: Blob, container: HTMLElement, progress: OiPdfRenderProgress, editAnchors: OiPdfEditAnchor[]) => Promise<void>;
 }
 
+/** Photo source (data URL) puis annotations (JSON) : photo prête pour le PDF. La fusion des annotations, coûteuse, n'est refaite que si l'une ou l'autre change. */
+type AnnotatedCache = Map<string, Map<string, string>>;
+let annotatedCache: AnnotatedCache = new Map();
+
+function keepAnnotated(cache: AnnotatedCache, sourceUrl: string, annotationsKey: string, dataUrl: string): void {
+    let byAnnotations = cache.get(sourceUrl);
+    if (!byAnnotations) cache.set(sourceUrl, (byAnnotations = new Map()));
+    byAnnotations.set(annotationsKey, dataUrl);
+}
+
 /** Import dynamique de `buildOiPdfBlob` — isole `pdfmake`/`document-builder.ts`
  * dans leur propre chunk (même raison que `downloadOiPdfV3` important
  * dynamiquement `pdf-engine-v2.js` pour `collectAllData`, chunk mutuel). */
@@ -341,8 +351,15 @@ function showNativeViewerFallback(container: HTMLElement, blob: Blob, cause: str
  * ignoré) : nul besoin d'un drapeau « déjà posé » — sûr à rappeler à chaque
  * `openPreview()`, y compris si `#presentationModal` était remonté entre
  * deux appels. */
+function onPreviewModalClose(): void {
+    cancelPendingPreviewRender();
+    // Le `finally` d'une génération annulée ne masque plus le chargement : sans ceci il restait affiché.
+    const loader = document.getElementById('pdfLoadingModal');
+    if (loader) loader.style.display = 'none';
+}
+
 function ensurePreviewCloseCleanup(modal: HTMLDialogElement): void {
-    modal.addEventListener('close', cancelPendingPreviewRender);
+    modal.addEventListener('close', onPreviewModalClose);
 }
 
 /**
@@ -458,7 +475,11 @@ async function runOpenPreview(deps?: OiPdfBuildDeps): Promise<void> {
             blob,
             pagesContainer,
             {
-                onProgress: (page, total) => updateStatus(`Rendu des pages… (${page}/${total})`),
+                onProgress: (page, total) => {
+                    updateStatus(`Rendu des pages… (${page}/${total})`);
+                    // Les pages suivantes s'affichent au fil du rendu, sous les yeux de l'utilisateur.
+                    if (page === 1 && loader) loader.style.display = 'none';
+                },
                 isCancelled,
             },
             editAnchors,
@@ -633,6 +654,7 @@ export const PDFEngineV2 = {
         const formData = JSON.parse(JSON.stringify(Store.state.formData)) as OiFormData;
         const photosBase64: Record<string, string> = {};
 
+        const usedAnnotated: AnnotatedCache = new Map();
         const dynamicPhotos = formData.dynamic_photos;
         if (dynamicPhotos) {
             const promises: Promise<void>[] = [];
@@ -646,7 +668,17 @@ export const PDFEngineV2 = {
                         try {
                             const blob = await dbManager.getItem(photoMeta.id);
                             if (blob) {
+                                const sourceUrl = await this.blobToBase64(blob);
+                                const annotationsKey = photoMeta.annotations || '[]';
+                                const reused = annotatedCache.get(sourceUrl)?.get(annotationsKey);
+                                if (reused !== undefined) {
+                                    keepAnnotated(usedAnnotated, sourceUrl, annotationsKey, reused);
+                                    photosBase64[photoMeta.id] = reused;
+                                    console.log(`✓ Photo préparée: ${photoMeta.id} (${category})`);
+                                    return;
+                                }
                                 let finalBlob: Blob = blob;
+                                let fused = false;
                                 // Fusion des annotations si présentes
                                 const annotations = safeJsonParse<OiAnnotation[]>(photoMeta.annotations || '[]', []);
                                 // pdf_engine_v2.js:367 — createAnnotatedImageBlob est importée
@@ -657,12 +689,15 @@ export const PDFEngineV2 = {
                                     console.log(`🎨 Fusion annotations pour ${photoMeta.id}...`);
                                     try {
                                         finalBlob = await createAnnotatedImageBlob(blob, annotations);
+                                        fused = true;
                                     } catch (err) {
                                         console.warn(`Échec fusion annotations pour ${photoMeta.id}, utilisation original.`, err);
                                         notePhotoIssue(photoMeta.id, 'annotation');
                                     }
                                 }
-                                photosBase64[photoMeta.id] = await this.blobToBase64(finalBlob);
+                                const prepared = fused ? await this.blobToBase64(finalBlob) : sourceUrl;
+                                if (fused) keepAnnotated(usedAnnotated, sourceUrl, annotationsKey, prepared);
+                                photosBase64[photoMeta.id] = prepared;
                                 console.log(`✓ Photo préparée: ${photoMeta.id} (${category})`);
                             } else {
                                 console.warn(`⚠ Photo non trouvée dans DB: ${photoMeta.id}`);
@@ -672,6 +707,7 @@ export const PDFEngineV2 = {
                 });
             }
             await Promise.all(promises);
+            annotatedCache = usedAnnotated;
             // Point 11 : photo absente de la base ou illisible à la lecture, relevée pour le bilan (photo-bilan.ts).
             for (const metas of Object.values(dynamicPhotos)) for (const m of metas) if (!(m.id in photosBase64)) notePhotoIssue(m.id, 'absente');
         }

@@ -638,6 +638,48 @@ describe('openPreview', () => {
         modal.dispatchEvent(new Event('close'));
         expect(isCancelled?.()).toBe(true);
     });
+    it("Fermer pendant la génération masque le chargement et n'ouvre aucun rendu", async () => {
+        const { modal } = buildPresentationDom();
+        const { loader } = buildLoaderDom();
+        let finirBuild: (b: Blob) => void = () => {};
+        const renderPdf = vi.fn(() => Promise.resolve());
+
+        const fin = PDFEngineV2.openPreview({
+            collect: () => Promise.resolve(makeCollectedData()),
+            buildBlob: () => new Promise<Blob>((r) => { finirBuild = r; }),
+            renderPdf,
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(loader.style.display).toBe('flex');
+
+        modal.dispatchEvent(new Event('close'));
+        expect(loader.style.display).toBe('none');
+
+        finirBuild(makeFakeBlob());
+        await fin;
+        expect(loader.style.display).toBe('none');
+        expect(renderPdf).not.toHaveBeenCalled();
+    });
+
+    it("le chargement se retire dès la première page rendue, le reste s'affiche au fil de l'eau", async () => {
+        buildPresentationDom();
+        const { loader } = buildLoaderDom();
+        const vuDuRendu: string[] = [];
+        const renderPdf = vi.fn(async (_b: Blob, _c: HTMLElement, p: { onProgress: (n: number, t: number) => void }) => {
+            vuDuRendu.push(loader.style.display);
+            p.onProgress(1, 3);
+            vuDuRendu.push(loader.style.display);
+        });
+
+        await PDFEngineV2.openPreview({
+            collect: () => Promise.resolve(makeCollectedData()),
+            buildBlob: () => Promise.resolve(makeFakeBlob()),
+            renderPdf,
+        });
+
+        expect(vuDuRendu).toEqual(['flex', 'none']);
+    });
 });
 
 // ===========================================================================

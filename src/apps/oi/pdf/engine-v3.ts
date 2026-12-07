@@ -386,6 +386,32 @@ async function runWithConcurrency<T, R>(
     return results;
 }
 
+/** Résultats de normalisation de la dernière génération : un aperçu régénéré, puis le téléchargement, ne redécodent pas les mêmes photos. */
+let photoCache = new Map<string, string | null>();
+let photoCacheUsed = new Set<string>();
+
+async function sourceDigest(dataUrl: string): Promise<string | null> {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return null;
+    try {
+        const hash = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(dataUrl)));
+        return Array.from(hash, (o) => o.toString(16).padStart(2, '0')).join('');
+    } catch {
+        return null;
+    }
+}
+
+async function normalizeOnePhotoCached(id: string, dataUrl: string, pass: PhotoPass, box: { width: number; height: number }): Promise<string | null> {
+    const digest = await sourceDigest(dataUrl);
+    if (digest === null) return normalizeOnePhoto(id, dataUrl, pass, box);
+    const key = `${digest}|${pass.ppi}|${pass.quality}|${pass.forceReencode}|${box.width}x${box.height}|${id}`;
+    photoCacheUsed.add(key);
+    if (photoCache.has(key)) return photoCache.get(key) ?? null;
+    const result = await normalizeOnePhoto(id, dataUrl, pass, box);
+    photoCache.set(key, result);
+    return result;
+}
+
 /** Une passe de normalisation de TOUTES les photos (première passe, puis
  *  passes de réduction de la sortie Partage, cf. `normalizePhotos`). */
 async function normalizePhotosAtPass(
@@ -397,7 +423,7 @@ async function normalizePhotosAtPass(
     const total = entries.length;
     let done = 0;
     return runWithConcurrency(entries, PHOTO_CONCURRENCY, async ([id, dataUrl]): Promise<readonly [string, string] | null> => {
-        const result = await normalizeOnePhoto(id, dataUrl, pass, box);
+        const result = await normalizeOnePhotoCached(id, dataUrl, pass, box);
         done += 1;
         onProgress?.(done, total);
         return result !== null ? ([id, result] as const) : null;
@@ -441,6 +467,7 @@ export async function normalizePhotos(
     const budgetBytes = PDF_IMAGE_PROFILES[sortie].budgetBytes;
     const photoBudget = budgetBytes === null ? null : Math.max(0, budgetBytes - PDF_NON_PHOTO_RESERVE_BYTES);
 
+    photoCacheUsed = new Set<string>();
     let pass = firstPhotoPass(sortie);
     let normalized = await normalizePhotosAtPass(entries, pass, box, onProgress);
     for (let passes = 1; passes < PHOTO_MAX_PASSES; passes++) {
@@ -455,6 +482,7 @@ export async function normalizePhotos(
         normalized = await normalizePhotosAtPass(entries, pass, box, onProgress);
     }
     console.info(`[PDF v3] photos normalisées (sortie ${sortie}, ${pass.ppi} ppi, qualité ${pass.quality})`);
+    photoCache = new Map([...photoCache].filter(([k]) => photoCacheUsed.has(k)));
 
     const out: Record<string, string> = {};
     for (const entry of normalized) {

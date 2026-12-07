@@ -1032,15 +1032,16 @@ Gestuelle et visuelle entre les éléments INDIA</textarea>
     </dialog>
 
     <!-- Modale de Chargement PDF (V6.10) -->
-    <div id="pdfLoadingModal" class="tac-busy-overlay" role="status" aria-live="polite">
+    <dialog id="pdfLoadingModal" class="tac-busy-overlay" role="status" aria-live="polite">
         <div class="tac-busy-card">
             <!-- Sphere de points (shared/orb.ts), montee a l'ouverture du
                  chargeur et demontee a sa fermeture : cf. src/apps/oi/loader.ts -->
             <canvas id="pdfLoadingOrb" class="tac-orb" width="72" height="72" aria-hidden="true"></canvas>
             <div id="pdfLoadingStatus" class="tac-orb-message">Initialisation...</div>
             <div class="pdf-loading-subtext">Veuillez patienter pendant la génération du rapport tactique.</div>
+            <button id="pdfLoadingCancelBtn" type="button" class="wizard-nav-btn btn-close-danger pdf-loading-cancel" hidden>Annuler</button>
         </div>
-    </div>
+    </dialog>
 
     <script type="module" src="/src/apps/oi/main.ts"></script>
 </body>
