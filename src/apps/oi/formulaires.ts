@@ -199,6 +199,7 @@ import { buildRecapHtml } from '@oi/recap.js';
 import { createAnnotatedImageBlob } from '@oi/dessin.js';
 import { setupQuickEditPanel } from '@oi/patrac.js';
 import { isSafeId, reencodeSansExif, refreshCaptionPlaceholders } from '@oi/outils.js';
+import { imageWithinLimits } from '@shared/image-dimensions.js';
 import { mergeLegacyBaptemePhotos, OI_PHOTO_CAPTION_MAX } from '@oi/sections.js';
 // R2-T4 — validation inline (nouveau module, cf. son en-tête).
 import { attachValidation, required } from '@oi/validation.js';
@@ -1789,6 +1790,11 @@ async function applyArchiveImport(parsed: OiParsedArchiveOk, cats: readonly OiIm
                         try {
                             const ab = await entry.async('arraybuffer');
                             const brut = new Blob([ab], { type: parsed.imageMeta[k] || '' });
+                            if (!imageWithinLimits(new Uint8Array(ab))) {
+                                imgFail++;
+                                console.warn('[OI Archive] image refusée avant décodage (format illisible ou dimensions démesurées) :', k);
+                                continue;
+                            }
                             // Ré-encodage canvas à l'ENTRÉE (audit PDF du
                             // 2026-09-25, F09) : les images d'une archive
                             // importée étaient stockées telles quelles,

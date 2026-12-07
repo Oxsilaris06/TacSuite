@@ -20,6 +20,10 @@ import { PDFEngineV2 } from '@oi/pdf-engine-v2.js';
 import { confirmPhotoBilan, notePhotoIssue, photoBilanText, resetPhotoBilan } from '@oi/photo-bilan.js';
 import type { OiFormData, OiPhotoMeta } from '@shared/types/contracts.js';
 
+/** En-tête JPEG minimal (10 × 10) : la collecte lit les dimensions avant tout décodage. */
+const JPEG_HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 10, 0, 10, 1, 1, 0x11, 0]);
+
+
 const meta = (id: string, customTitle = '', annotations = '[]'): OiPhotoMeta => ({ id, annotations, tools: '[]', other_tools: '', customTitle });
 const ANNOT = JSON.stringify([{ id: 1, type: 'text', x: 0, y: 0, text: 'A', color: '#fff', rotation: 0, size: 10 }]);
 
@@ -125,7 +129,7 @@ describe('confirmPhotoBilan — avant le téléchargement', () => {
 describe('collecte réelle (collectAllData) : les pertes sont relevées', () => {
     it('photo absente de la base, annotations qui ne se fusionnent pas', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' || key === 'img_plan_1' ? new Blob(['x'], { type: 'image/jpeg' }) : undefined));
+        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' || key === 'img_plan_1' ? new Blob([JPEG_HEAD, 'x'], { type: 'image/jpeg' }) : undefined));
         annotateMock.mockRejectedValueOnce(new Error('canvas saturé'));
         Store.state.formData = formData();
 
@@ -142,7 +146,7 @@ describe('collecte réelle : fusion des annotations réutilisée d\'un aperçu �
     const fusion = (blob: Blob): Promise<Blob> => Promise.resolve(new Blob(['annotée-', blob], { type: 'image/png' }));
 
     it('même photo, mêmes annotations : une seule fusion ; annotation modifiée : refusionnée', async () => {
-        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob(['x'], { type: 'image/jpeg' }) : undefined));
+        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob([JPEG_HEAD, 'x'], { type: 'image/jpeg' }) : undefined));
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         annotateMock.mockReset().mockImplementation(fusion);
         Store.state.formData = formData();
@@ -160,7 +164,7 @@ describe('collecte réelle : fusion des annotations réutilisée d\'un aperçu �
     });
 
     it('fusion en échec : jamais retenue, retentée au prochain aperçu', async () => {
-        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob(['y'], { type: 'image/jpeg' }) : undefined));
+        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob([JPEG_HEAD, 'y'], { type: 'image/jpeg' }) : undefined));
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         annotateMock.mockReset().mockRejectedValueOnce(new Error('canvas saturé')).mockImplementation(fusion);
         Store.state.formData = formData();
@@ -168,6 +172,29 @@ describe('collecte réelle : fusion des annotations réutilisée d\'un aperçu �
         await PDFEngineV2.collectAllData();
         await PDFEngineV2.collectAllData();
         expect(annotateMock).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('collecte réelle : photo piégée (bombe de pixels) jamais décodée', () => {
+    it('refusée avant toute fusion, absente du PDF, signalée au bilan', async () => {
+        const png = (w: number, h: number): Uint8Array<ArrayBuffer> => {
+            const b = new Uint8Array(33);
+            b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+            new DataView(b.buffer).setUint32(16, w);
+            new DataView(b.buffer).setUint32(20, h);
+            return b;
+        };
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(dbManager, 'getItem').mockImplementation(async (key: string) => (key === 'img_chemin' ? new Blob([png(60000, 60000)], { type: 'image/png' }) : undefined));
+        annotateMock.mockReset().mockImplementation(async (b: Blob) => b);
+        resetPhotoBilan();
+        Store.state.formData = formData();
+
+        const data = await PDFEngineV2.collectAllData();
+
+        expect(annotateMock).not.toHaveBeenCalled();
+        expect(data.photosBase64['img_chemin']).toBeUndefined();
+        expect(photoBilanText(data.formData) ?? '').toMatch(/Cheminement/);
     });
 });
 

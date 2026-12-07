@@ -76,6 +76,10 @@ import { OiPdfFitRefusalError } from '@oi/pdf/theme.js';
 import { acquirePdfLock, releasePdfLock } from '@oi/pdf/generation-lock.js';
 import type { OiPdfCollectedData } from '@shared/types/contracts.js';
 
+/** En-tête JPEG minimal (10 × 10) : la collecte lit les dimensions avant tout décodage. */
+const JPEG_HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 10, 0, 10, 1, 1, 0x11, 0]);
+
+
 // R2-T2b : `alert()` natif → `toast` (`@shared/feedback.js`) mocké plutôt que
 // `vi.spyOn(window, 'alert')`, même pattern que `pc-archive.test.ts`.
 const toastSpy = vi.hoisted(() => vi.fn());
@@ -166,9 +170,9 @@ afterEach(() => {
 // ===========================================================================
 describe('collectAllData', () => {
     it('peuple photosBase64 aux bonnes clés (photo simple, photo annotée, fond personnalisé) et copie formData EN PROFONDEUR', async () => {
-        const blobPhoto1 = new Blob(['annotated-source-bytes'], { type: 'image/jpeg' });
-        const blobPhoto2 = new Blob(['photo2-bytes'], { type: 'image/jpeg' });
-        const blobBg = new Blob(['bg-bytes'], { type: 'image/png' });
+        const blobPhoto1 = new Blob([JPEG_HEAD, 'annotated-source-bytes'], { type: 'image/jpeg' });
+        const blobPhoto2 = new Blob([JPEG_HEAD, 'photo2-bytes'], { type: 'image/jpeg' });
+        const blobBg = new Blob([JPEG_HEAD, 'bg-bytes'], { type: 'image/png' });
         const blobAnnotated = new Blob(['annotated-bytes'], { type: 'image/jpeg' });
 
         createAnnotatedImageBlobMock.mockReset();
@@ -205,9 +209,9 @@ describe('collectAllData', () => {
         expect(createAnnotatedImageBlobMock.mock.calls[0]?.[0]).toBe(blobPhoto1);
         expect(result.photosBase64['photo1']).toBe(`data:image/jpeg;base64,${Buffer.from('annotated-bytes').toString('base64')}`);
         // photo2 n'a pas d'annotations → pas de fusion, base64 du blob original.
-        expect(result.photosBase64['photo2']).toBe(`data:image/jpeg;base64,${Buffer.from('photo2-bytes').toString('base64')}`);
+        expect(result.photosBase64['photo2']).toBe(`data:image/jpeg;base64,${Buffer.concat([Buffer.from(JPEG_HEAD), Buffer.from('photo2-bytes')]).toString('base64')}`);
         // custom_pdf_background résolu à la clé littérale (pdf_engine_v2.js:389-391).
-        expect(result.photosBase64['custom_pdf_background']).toBe(`data:image/png;base64,${Buffer.from('bg-bytes').toString('base64')}`);
+        expect(result.photosBase64['custom_pdf_background']).toBe(`data:image/png;base64,${Buffer.concat([Buffer.from(JPEG_HEAD), Buffer.from('bg-bytes')]).toString('base64')}`);
 
         // Copie PROFONDE : muter le résultat ne touche pas Store.state.formData.
         const photos = result.formData.dynamic_photos;

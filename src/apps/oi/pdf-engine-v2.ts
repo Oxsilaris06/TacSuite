@@ -51,6 +51,7 @@ import { formatBytes, type PdfSortie } from '@shared/pdf-options.js';
 import { currentOiPdfOptions } from '@oi/pdf/options.js';
 import { acquirePdfLock, releasePdfLock } from '@oi/pdf/generation-lock.js';
 import { notePhotoIssue } from '@oi/photo-bilan.js';
+import { blobWithinLimits } from '@shared/image-dimensions.js';
 import { blobPhotosVersion, preparedBlob, type PrepOptions } from '@oi/pdf/preview-prep.js';
 import { forgetPagesAfter, imageOpsOf, rasterPage } from '@oi/pdf/preview-pages.js';
 import { resumePreviewPrewarm } from '@oi/pdf/preview-prewarm.js';
@@ -728,6 +729,11 @@ export const PDFEngineV2 = {
                         try {
                             const blob = await dbManager.getItem(photoMeta.id);
                             if (blob) {
+                                if (!(await blobWithinLimits(blob))) {
+                                    console.warn(`⚠ Photo refusée (format illisible ou dimensions démesurées) : ${photoMeta.id}`);
+                                    notePhotoIssue(photoMeta.id, 'illisible');
+                                    return;
+                                }
                                 const sourceUrl = await this.blobToBase64(blob);
                                 const annotationsKey = photoMeta.annotations || '[]';
                                 const reused = annotatedCache.get(sourceUrl)?.get(annotationsKey);
@@ -775,7 +781,9 @@ export const PDFEngineV2 = {
         // --- NOUVEAU: Collecte du fond personnalisé ---
         try {
             const customBg = await dbManager.getItem('custom_pdf_background');
-            if (customBg) {
+            if (customBg && !(await blobWithinLimits(customBg))) {
+                console.warn('⚠ Fond personnalisé refusé (format illisible ou dimensions démesurées).');
+            } else if (customBg) {
                 photosBase64['custom_pdf_background'] = await this.blobToBase64(customBg);
                 console.log("✓ Fond personnalisé chargé (DB).");
             }

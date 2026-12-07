@@ -6,6 +6,10 @@
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** En-tête JPEG minimal (10 × 10) : l'import lit les dimensions avant tout décodage. */
+const JPEG_HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 10, 0, 10, 1, 1, 0x11, 0]);
+
+
 const { toastSpy } = vi.hoisted(() => ({ toastSpy: vi.fn() }));
 vi.mock('@shared/feedback.js', async (orig) => ({
     ...(await orig<typeof import('@shared/feedback.js')>()),
@@ -36,7 +40,7 @@ async function archive(images: Record<string, string>): Promise<File> {
     zip.file('data.json', JSON.stringify({
         tactical_oi_data: JSON.stringify({ dynamic_photos: { photo_situation: [{ id: 'img_new' }] } }),
     }));
-    for (const [name, body] of Object.entries(images)) zip.folder('images')!.file(name, body);
+    for (const [name, body] of Object.entries(images)) zip.folder('images')!.file(name, new Uint8Array([...JPEG_HEAD, ...new TextEncoder().encode(body)]));
     return new File([await zip.generateAsync({ type: 'arraybuffer' })], 'x.oi.zip');
 }
 

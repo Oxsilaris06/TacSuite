@@ -8,6 +8,10 @@
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** En-tête JPEG minimal (10 × 10) : l'import lit les dimensions avant tout décodage. */
+const JPEG_HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 10, 0, 10, 1, 1, 0x11, 0]);
+
+
 const { toastSpy, reencodeSpy } = vi.hoisted(() => ({
     toastSpy: vi.fn(),
     reencodeSpy: vi.fn(async (b: Blob): Promise<Blob> => b),
@@ -98,7 +102,7 @@ describe('SEC-1 — identifiant de photo restaurée', () => {
             tactical_oi_data: JSON.stringify({ dynamic_photos: { photo_situation: [{ id: EVIL_ID }, { id: 'img_ok_1' }] } }),
         }));
         zip.folder('images')!.file(encodeURIComponent(EVIL_ID) + '.bin', new Uint8Array([1]));
-        zip.folder('images')!.file('img_ok_1.bin', new Uint8Array([1]));
+        zip.folder('images')!.file('img_ok_1.bin', JPEG_HEAD);
         const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'x.oi.zip');
 
         const done = window.importArchive(file);
@@ -171,8 +175,8 @@ describe('R7 — image importée sans nettoyage des métadonnées', () => {
         zip.file('data.json', JSON.stringify({
             tactical_oi_data: JSON.stringify({ dynamic_photos: { photo_situation: [{ id: 'img_a' }, { id: 'img_b' }] } }),
         }));
-        zip.folder('images')!.file('img_a.bin', new Uint8Array([1]));
-        zip.folder('images')!.file('img_b.bin', new Uint8Array([1]));
+        zip.folder('images')!.file('img_a.bin', JPEG_HEAD);
+        zip.folder('images')!.file('img_b.bin', JPEG_HEAD);
         const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'x.oi.zip');
 
         const done = window.importArchive(file);
