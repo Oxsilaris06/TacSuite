@@ -398,16 +398,27 @@ function handleMemberContextMenu(event: MouseEvent): void {
 
     window.contextMemberId = btn.id;
     const menu = document.getElementById('memberContextMenu') as HTMLElement | null;
+    const start = btn.getBoundingClientRect();
+    const dx = event.clientX - start.left;
+    const dy = event.clientY - start.top;
+    const follow = (): void => {
+        if (!menu) return;
+        const r = btn.getBoundingClientRect();
+        menu.style.left = r.left + dx + 'px';
+        menu.style.top = r.top + dy + 'px';
+    };
     if (menu) {
         menu.style.display = 'block';
-        menu.style.left = event.pageX + 'px';
-        menu.style.top = event.pageY + 'px';
+        follow();
     }
+    // Le menu suit le membre désigné quand la page défile.
+    window.addEventListener('scroll', follow, { passive: true, capture: true });
 
     // Hide menu on click elsewhere
     const hideMenu = (): void => {
         if (menu) menu.style.display = 'none';
         document.removeEventListener('click', hideMenu);
+        window.removeEventListener('scroll', follow, { capture: true });
     };
     setTimeout(() => document.addEventListener('click', hideMenu), 10);
 }
@@ -1346,7 +1357,7 @@ window.loadConfigObject = loadConfigObject;
 // Proposition 4 — déplacement en lot (batch)
 window.togglePatracBatchMode = togglePatracBatchMode;
 window.patracBatchSelectWholeCell = patracBatchSelectWholeCell;
-let _copiedMember: Record<string, string> | null = null;
+let _copiedMembers: Record<string, string>[] = [];
 let _hoveredVehicle: HTMLElement | null = null;
 
 function _isTyping(target: EventTarget | null): boolean {
@@ -1354,31 +1365,111 @@ function _isTyping(target: EventTarget | null): boolean {
     return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 }
 
-/** Ctrl+C copie le membre désigné ; Ctrl+V en colle une copie dans le véhicule survolé. */
-function _onPatracClipboardKey(e: KeyboardEvent): void {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || _isTyping(e.target)) return;
-    if (window.getSelection?.()?.toString()) return;
-    const key = e.key.toLowerCase();
-    if (key === 'c') {
-        const active = oiState.activeMemberId ? document.getElementById(oiState.activeMemberId) : null;
-        if (!active) return;
-        _copiedMember = { ...active.dataset } as Record<string, string>;
-        toast(`${_copiedMember['trigramme'] || 'Membre'} copié.`, { kind: 'success' });
-        e.preventDefault();
-    } else if (key === 'v' && _copiedMember) {
-        const target = _hoveredVehicle?.isConnected ? _hoveredVehicle.querySelector<HTMLElement>('.patracdvr-members-container') : null;
-        if (!target) return;
-        addPatracdvrMember(target, _copiedMember as Partial<OiPatracMember>);
-        persistAfterDrag();
-        toast(`${_copiedMember['trigramme'] || 'Membre'} collé dans ${_hoveredVehicle?.dataset.vehicleName || 'le véhicule'}.`, { kind: 'success' });
-        e.preventDefault();
-    }
+function _patracStepActive(): boolean {
+    return !!document.querySelector('.wizard-step.active[data-oi-section="patracdvr"]');
 }
 
-document.addEventListener('keydown', _onPatracClipboardKey);
-document.addEventListener('mouseover', (e) => {
-    _hoveredVehicle = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.patracdvr-vehicle-row') ?? null;
+type PatracSnapshot = { patracdvr_rows: { vehicle: string; members: Record<string, string>[] }[]; patracdvr_unassigned: Record<string, string>[] };
+
+function _memberData(el: HTMLElement): Record<string, string> {
+    return { ...el.dataset } as Record<string, string>;
+}
+
+function _patracSnapshot(): string {
+    const snap: PatracSnapshot = {
+        patracdvr_unassigned: Array.from(document.querySelectorAll<HTMLElement>('#unassigned_members_container .patracdvr-member-btn')).map(_memberData),
+        patracdvr_rows: Array.from(document.querySelectorAll<HTMLElement>('#patracdvr_container .patracdvr-vehicle-row')).map(row => ({
+            vehicle: row.dataset.vehicleName ?? '',
+            members: Array.from(row.querySelectorAll<HTMLElement>('.patracdvr-member-btn')).map(_memberData),
+        })),
+    };
+    return JSON.stringify(snap);
+}
+
+const HISTORY_MAX = 50;
+const _history: string[] = [];
+let _current = '';
+
+function _recordPatracChange(): void {
+    const now = _patracSnapshot();
+    if (now === _current) return;
+    if (_current) {
+        _history.push(_current);
+        if (_history.length > HISTORY_MAX) _history.shift();
+    }
+    _current = now;
+}
+
+const _patracObserver = new MutationObserver(records => {
+    const inPatrac = records.some(r => (r.target as Element).closest?.('#patracdvr_container, #unassigned_members_container'));
+    if (inPatrac) _recordPatracChange();
 });
+
+function _undoPatrac(): void {
+    _patracObserver.takeRecords();
+    _recordPatracChange();
+    const previous = _history.pop();
+    if (!previous) return;
+    initializePatracdvr(JSON.parse(previous) as OiFormData);
+    _patracObserver.takeRecords();
+    _current = previous;
+    _patracBatchSel.clear();
+    _patracBatchUpdateBar();
+    oiState.activeMemberId = null;
+    const panel = document.getElementById('quickEditPanel') as HTMLElement | null;
+    if (panel) panel.style.display = 'none';
+    window.syncDomToStore();
+    updateArticulationDisplay();
+    toast('Dernière modification annulée.', { kind: 'success' });
+}
+
+function _copyPatracMembers(): boolean {
+    const ids = _patracBatchMode && _patracBatchSel.size ? Array.from(_patracBatchSel) : [oiState.activeMemberId].filter((id): id is string => !!id);
+    const els = ids.map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
+    if (!els.length) return false;
+    _copiedMembers = els.map(_memberData);
+    toast(`${_copiedMembers.map(m => m['trigramme'] || '?').join(', ')} copié(s).`, { kind: 'success' });
+    return true;
+}
+
+function _pastePatracMembers(): boolean {
+    const target = _hoveredVehicle?.isConnected ? _hoveredVehicle.querySelector<HTMLElement>('.patracdvr-members-container') : null;
+    if (!target || !_copiedMembers.length) return false;
+    _copiedMembers.forEach(m => addPatracdvrMember(target, m as Partial<OiPatracMember>));
+    persistAfterDrag();
+    toast(`${_copiedMembers.length} membre(s) collé(s) dans ${_hoveredVehicle?.dataset.vehicleName || 'le véhicule'}.`, { kind: 'success' });
+    return true;
+}
+
+/** Raccourcis PATRACDVR : Ctrl+C copie le ou les membres désignés, Ctrl+V les colle dans le véhicule survolé, Ctrl+Z annule. */
+function _onPatracKey(e: KeyboardEvent): void {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || _isTyping(e.target) || !_patracStepActive()) return;
+    const key = e.key.toLowerCase();
+    if (key === 'z') {
+        e.preventDefault();
+        _undoPatrac();
+        return;
+    }
+    if (window.getSelection?.()?.toString()) return;
+    if ((key === 'c' && _copyPatracMembers()) || (key === 'v' && _pastePatracMembers())) e.preventDefault();
+}
+
+function _onPatracHover(e: MouseEvent): void {
+    _hoveredVehicle = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.patracdvr-vehicle-row') ?? null;
+}
+
+// Un seul jeu d'écouteurs, même si le module est rechargé (HMR, tests).
+const _shortcutHost = window as unknown as { __patracShortcutsOff?: () => void };
+_shortcutHost.__patracShortcutsOff?.();
+document.addEventListener('keydown', _onPatracKey);
+document.addEventListener('mouseover', _onPatracHover);
+_shortcutHost.__patracShortcutsOff = () => {
+    document.removeEventListener('keydown', _onPatracKey);
+    document.removeEventListener('mouseover', _onPatracHover);
+    _patracObserver.disconnect();
+};
+_patracObserver.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-vehicle-name', 'data-trigramme', 'data-cellule', 'data-fonction', 'data-dir', 'data-principales', 'data-secondaires', 'data-afis', 'data-grenades', 'data-equipement', 'data-equipement2', 'data-tenue', 'data-gpb'] });
+
 
 window.patracBatchShowTargets = patracBatchShowTargets;
 window.patracBatchMoveTo = patracBatchMoveTo;

@@ -434,6 +434,45 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
         }));
     });
 
+    it('Ctrl+C sur une sélection multiple puis Ctrl+V colle tous les membres copiés', async () => {
+        setupDom();
+        document.body.insertAdjacentHTML('beforeend', '<div class="wizard-step active" data-oi-section="patracdvr"></div>');
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+        window.togglePatracBatchMode(false);
+        const src = document.createElement('div');
+        document.body.appendChild(src);
+        const a = must(window.addPatracdvrMember(src, { trigramme: 'MA1' }));
+        const b = must(window.addPatracdvrMember(src, { trigramme: 'MA2' }));
+        a.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        b.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true }));
+        const vl = document.createElement('div');
+        vl.className = 'patracdvr-vehicle-row';
+        vl.innerHTML = '<div class="patracdvr-members-container"></div>';
+        document.body.appendChild(vl);
+        vl.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true }));
+        expect([...vl.querySelectorAll<HTMLElement>('.patracdvr-member-btn')].map((x) => x.dataset.trigramme)).toEqual(['MA1', 'MA2']);
+        window.togglePatracBatchMode(false);
+    });
+
+    it('Ctrl+Z annule le dernier changement du PATRACDVR', async () => {
+        setupDom();
+        document.body.insertAdjacentHTML('beforeend', '<div class="wizard-step active" data-oi-section="patracdvr"></div>');
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+        window.initializePatracdvr({ patracdvr_unassigned: [{ trigramme: 'UND' }], patracdvr_rows: [] } as never);
+        await new Promise((r) => setTimeout(r, 0));
+        const pool = must(document.getElementById('unassigned_members_container'));
+        window.addPatracdvrMember(pool, { trigramme: 'NEW' });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(pool.querySelectorAll('.patracdvr-member-btn').length).toBe(2);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+        const left = [...pool.querySelectorAll<HTMLElement>('.patracdvr-member-btn')].map((x) => x.dataset.trigramme);
+        expect(left).toEqual(['UND']);
+    });
+
     it('Ctrl+clic sur un membre lance le déplacement groupé et le sélectionne', async () => {
         setupDom();
         await import('@oi/patrac.js');
@@ -451,6 +490,7 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
     it('Ctrl+C sur un membre désigné puis Ctrl+V sur un véhicule survolé colle une copie', async () => {
         setupDom();
         await import('@oi/patrac.js');
+        document.body.insertAdjacentHTML('beforeend', '<div class="wizard-step active" data-oi-section="patracdvr"></div>');
         window.togglePatracBatchMode(false);
         window.syncDomToStore = vi.fn();
         const src = document.createElement('div');
