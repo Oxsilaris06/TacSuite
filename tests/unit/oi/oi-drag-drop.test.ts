@@ -269,9 +269,9 @@ describe('Équivalence des 2 sites de câblage (SPEC §5.4 — preuve (d))', () 
         expect(containerB.contains(memberB)).toBe(true);
         // Bordure remise à l'état repos (handleDrop) : identique sur les 2 sites.
         expect(containerA.style.border).toBe(containerB.style.border);
-        // Zone "Non assigné" : cellule/fonction forcées à "Sans" — identique sur les 2 sites.
+        // Zone "Non assigné" : cellule et fonction conservées — identique sur les 2 sites.
         expect(memberA.dataset.cellule).toBe(memberB.dataset.cellule);
-        expect(memberA.dataset.cellule).toBe('Sans');
+        expect(memberA.dataset.cellule).toBe('India 3');
         expect(memberA.dataset.fonction).toBe(memberB.dataset.fonction);
     });
 });

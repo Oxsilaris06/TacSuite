@@ -350,13 +350,8 @@ async function handleTouchEnd(e: TouchEvent): Promise<void> {
         }
 
         const isUnassignedZone = dropContainer.id === 'unassigned_members_container';
-        if (isUnassignedZone) {
-            touchDragItem.dataset.cellule = 'Sans';
-            touchDragItem.dataset.fonction = 'Sans';
-        } else {
-            if (touchDragItem.dataset.cellule === 'Sans') {
-                touchDragItem.dataset.cellule = 'India 1';
-            }
+        if (!isUnassignedZone && touchDragItem.dataset.cellule === 'Sans') {
+            touchDragItem.dataset.cellule = 'India 1';
         }
 
         window.updateMemberButtonVisuals(touchDragItem);
@@ -484,14 +479,8 @@ function handleDrop(e: DragEvent): void {
 
         const isUnassignedZone = targetContainer.id === 'unassigned_members_container';
 
-        if (isUnassignedZone) {
-            draggedItem.dataset.cellule = 'Sans';
-            draggedItem.dataset.fonction = 'Sans';
-        } else {
-            // Si on déplace vers un véhicule, on réattribue une cellule par défaut si elle était "Sans"
-            if (draggedItem.dataset.cellule === 'Sans') {
-                draggedItem.dataset.cellule = 'India 1';
-            }
+        if (!isUnassignedZone && draggedItem.dataset.cellule === 'Sans') {
+            draggedItem.dataset.cellule = 'India 1';
         }
 
         window.updateMemberButtonVisuals(draggedItem);

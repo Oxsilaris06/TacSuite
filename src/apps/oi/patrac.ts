@@ -198,8 +198,6 @@ function addPatracdvrRow(vehicleName: string, members: readonly Partial<OiPatrac
             if (confirmation) {
                 // Désattribution des membres
                 membersContainer?.querySelectorAll<HTMLElement>('.patracdvr-member-btn').forEach(memberBtn => {
-                    memberBtn.dataset.cellule = 'Sans';
-                    memberBtn.dataset.fonction = 'Sans';
                     updateMemberButtonVisuals(memberBtn);
                     getUnassignedContainer()?.appendChild(memberBtn);
                 });
@@ -902,8 +900,6 @@ function patracBatchUnassign(): void {
         const btn = document.getElementById(id);
         if (!btn) return;
         container.appendChild(btn);
-        btn.dataset.cellule = 'Sans';
-        btn.dataset.fonction = 'Sans';
         btn.classList.remove('batch-selected');
         updateMemberButtonVisuals(btn);
         moved++;

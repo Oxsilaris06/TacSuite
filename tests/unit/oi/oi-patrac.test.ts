@@ -258,7 +258,7 @@ describe('addPatracdvrRow câble son conteneur (preuve wireDropContainer, SPEC �
             expect(document.body.contains(row)).toBe(false);
         });
         expect(document.getElementById('unassigned_members_container')?.contains(member)).toBe(true);
-        expect(member.dataset.cellule).toBe('Sans');
+        expect(member.dataset.cellule).toBe('India 2');
     });
 });
 
@@ -354,7 +354,7 @@ describe('patracBatchMoveTo appelle persistAfterDrag (écart signalé — copie 
 
         expect(order).toEqual(['sync', 'articulation']);
         expect(document.getElementById('unassigned_members_container')?.contains(btn)).toBe(true);
-        expect(btn.dataset.cellule).toBe('Sans');
+        expect(btn.dataset.cellule).toBe('India 1');
     });
 });
 
