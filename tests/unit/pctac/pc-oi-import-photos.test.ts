@@ -57,6 +57,14 @@ import { Archive, oiPhotoCategory, oiPhotoTitle, stableOiPhotoId } from '@pctac/
 import { ImageStore } from '@pctac/image-store.js';
 import { Storage } from '@pctac/storage.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 interface OiZipOptions {
     oiData: Record<string, unknown>;
     imagesMeta?: Record<string, string>;

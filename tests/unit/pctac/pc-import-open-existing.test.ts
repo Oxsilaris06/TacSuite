@@ -38,6 +38,14 @@ import { Storage } from '@pctac/storage.js';
 import { PCTAC_MODE_KEY } from '@pctac/modes.js';
 import { Utils } from '@pctac/utils.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 async function archiveZip(situation: string, key: string, items: unknown[]): Promise<File> {
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ appName: 'PC TAC', version: 1, situation }));

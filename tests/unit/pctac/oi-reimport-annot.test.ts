@@ -28,6 +28,14 @@ vi.mock('@shared/feedback.js', () => ({ confirmDialog: vi.fn(async () => true), 
 import { Archive } from '@pctac/archive.js';
 import { Storage } from '@pctac/storage.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 async function oiZip(): Promise<File> {
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ appName: 'OI' }));

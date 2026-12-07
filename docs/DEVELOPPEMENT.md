@@ -49,3 +49,15 @@ Les PDF embarquent leurs polices, pour un rendu entièrement hors ligne :
 Toutes sont sous SIL Open Font License 1.1 (textes complets dans `src/apps/oi/pdf/fonts/OFL-*.txt` et `src/shared/pdf-fonts/OFL-NotoSans.txt`) : la redistribution est permise, y compris embarquée dans un PDF, sans contrainte sur le document produit.
 
 Les fichiers TTF ne sont ni servis ni inclus tels quels : `npm run gen:pdf-fonts` produit les deux modules TypeScript qui portent leur encodage base64.
+
+## Photos : limite de dimensions avant décodage
+
+Une photo piégée de quelques kilo-octets peut déclarer 60 000 × 60 000 pixels ; la décoder (balise `<img>`, canvas) fait planter l'onglet. `src/shared/image-dimensions.ts` lit la largeur et la hauteur dans l'en-tête (JPEG, PNG, GIF, WebP, BMP) sans décoder l'image, et refuse tout format inconnu, toute dimension nulle, tout côté au-delà de 16 384 px et toute image au-delà de 64 mégapixels.
+
+La garde s'applique à chaque entrée d'image :
+
+- import d'une archive OI (`formulaires.ts`) et génération du PDF de l'OI (`pdf-engine-v2.ts`, `collectAllData`) ;
+- import d'une archive PC-Tac ou d'un OI dans PC-Tac (`sanitizeImageDataUrl`, `pctac/archive.ts`) ;
+- photo ajoutée à la main, dans l'OI (`compressImage`, `oi/outils.ts`) comme dans PC-Tac (`Utils.compressImage`, `pctac/utils.ts`). Une photo HEIC, illisible par la garde, est d'abord convertie en JPEG, puis contrôlée.
+
+Une photo refusée est signalée comme illisible ; les autres photos continuent d'arriver. Les tests qui fabriquent de fausses photos sans en-tête neutralisent la garde par `vi.mock('@shared/image-dimensions.js')` ; la garde elle-même est couverte par `tests/unit/shared/image-dimensions.test.ts` et `image-bomb-entrees.test.ts`.

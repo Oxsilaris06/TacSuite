@@ -18,6 +18,14 @@ vi.mock('@shared/feedback.js', () => ({ confirmDialog: confirmMock }));
 
 import { Utils } from '../../../src/apps/pctac/utils.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 let behavior: 'ok' | 'fail' | 'fail-then-ok' = 'ok';
 let attempts = 0;
 

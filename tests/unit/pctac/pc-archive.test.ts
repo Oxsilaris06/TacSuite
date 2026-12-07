@@ -117,6 +117,14 @@ import { findUnsafeId, Archive, mergeGpxIndex } from '@pctac/archive.js';
 import { ImageStore } from '@pctac/image-store.js';
 import { Storage } from '@pctac/storage.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 /** Dump complet de localStorage (toutes clés), pour comparaison avant/après. */
 function dumpLocalStorage(): Record<string, string> {
   const out: Record<string, string> = {};

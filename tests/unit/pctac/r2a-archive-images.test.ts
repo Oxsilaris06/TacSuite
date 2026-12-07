@@ -38,6 +38,14 @@ vi.mock('@pctac/import-scope.js', async (orig) => ({
 import { Archive } from '@pctac/archive.js';
 import { PCTAC_MODE_KEY } from '@pctac/modes.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 // Base64 VALIDE (le sanitizer R7 rejette « _ ») : sinon un test R3 passe à vide.
 const LOCAL = 'data:image/png;base64,TE9DQUw=';
 const OLD = 'data:image/png;base64,T0xE';

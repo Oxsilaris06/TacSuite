@@ -66,6 +66,7 @@ import type { PDFDocument, PDFImage } from 'pdf-lib';
 import { Store } from '@oi/init.js';
 import { photoFieldLabel } from '@oi/sections.js';
 import { fullscreenElement, toggleFullscreen as toggleContainerFullscreen } from '@shared/fullscreen.js';
+import { blobWithinLimits } from '@shared/image-dimensions.js';
 
 // ==================== Utils.js ====================
 
@@ -173,7 +174,8 @@ export async function compressImage(imageBlob: Blob, quality: number, maxDimensi
 }
 
 // outils.js:136-188
-function compressViaCanvas(imageBlob: Blob, quality: number, maxDimension: number): Promise<ArrayBuffer> {
+async function compressViaCanvas(imageBlob: Blob, quality: number, maxDimension: number): Promise<ArrayBuffer> {
+    if (!(await blobWithinLimits(imageBlob))) throw new ImageDecodeError('Photo illisible ou trop grande (dimensions démesurées).');
     return new Promise<ArrayBuffer>((resolve, reject) => {
         const img = new Image();
         const objectURL = URL.createObjectURL(imageBlob);

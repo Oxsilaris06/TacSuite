@@ -27,6 +27,12 @@ vi.mock('@shared/feedback.js', () => ({ confirmDialog: vi.fn(async () => true), 
 
 import { Archive, sanitizeImageDataUrl, stableOiPhotoId } from '@pctac/archive.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    dataUrlWithinLimits: () => true,
+}));
+
 beforeEach(() => { localStorage.clear(); imageStoreState.store.clear(); });
 
 describe('OI → galerie : type MIME venu de images.json', () => {

@@ -27,6 +27,14 @@ import { dbManager, Store } from '@oi/init.js';
 import { handleFileChange } from '@oi/medias.js';
 import { compressImage } from '@oi/outils.js';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 // ---------------------------------------------------------------------------
 // Décodage simulé : chaque source reçue par une `Image` se décode ou non
 // selon `decodable(blob)`, décidé par le test.

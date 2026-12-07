@@ -27,6 +27,7 @@ import type {
 } from '@shared/types/contracts.js';
 import { Storage, clearSituationData } from '@pctac/storage.js';
 import { GpxStore, ImageStore } from '@pctac/image-store.js';
+import { dataUrlWithinLimits } from '@shared/image-dimensions.js';
 import { origId, renderAnnotated } from '@pctac/photo-annotation.js';
 import { confirmDialog, toast } from '@shared/feedback.js';
 import {
@@ -629,7 +630,8 @@ export function sanitizeImageDataUrl(raw: unknown): string | null {
     if (!m) return null;
     const declared = (m[1] ?? '').toLowerCase();
     const b64 = m[2] ?? '';
-    return ALLOWED_IMAGE_MIMES.has(declared) ? `data:${declared};base64,${b64}` : `data:image/jpeg;base64,${b64}`;
+    const safe = ALLOWED_IMAGE_MIMES.has(declared) ? `data:${declared};base64,${b64}` : `data:image/jpeg;base64,${b64}`;
+    return dataUrlWithinLimits(safe) ? safe : null;
 }
 
 /**

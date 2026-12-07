@@ -100,3 +100,30 @@ export async function blobWithinLimits(blob: Blob): Promise<boolean> {
     if (imageDimensions(head) || blob.size <= HEAD_BYTES) return imageWithinLimits(head);
     return imageWithinLimits(new Uint8Array(await blob.arrayBuffer()));
 }
+
+/** Assez de base64 pour couvrir `HEAD_BYTES` octets (multiple de 4). */
+const HEAD_B64 = Math.ceil(HEAD_BYTES / 3) * 4;
+
+function base64Bytes(b64: string): Uint8Array | null {
+    try {
+        return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    } catch {
+        return null;
+    }
+}
+
+/** `imageWithinLimits` appliqué à un data URL base64, sans le décoder. */
+export function dataUrlWithinLimits(dataUrl: string): boolean {
+    const comma = dataUrl.indexOf(',');
+    if (comma < 0 || !/;base64$/i.test(dataUrl.slice(0, comma))) return false;
+    const b64 = dataUrl.slice(comma + 1).replace(/=+$/, '');
+    const head = base64Bytes(b64.slice(0, HEAD_B64 - (HEAD_B64 % 4)));
+    if (head && (imageDimensions(head) || b64.length <= HEAD_B64)) return imageWithinLimits(head);
+    const all = base64Bytes(b64);
+    return all !== null && imageWithinLimits(all);
+}
+
+/** Vrai si un Blob ou un data URL d'image peut être décodé sans risque. */
+export async function sourceWithinLimits(source: Blob | string): Promise<boolean> {
+    return typeof source === 'string' ? dataUrlWithinLimits(source) : blobWithinLimits(source);
+}

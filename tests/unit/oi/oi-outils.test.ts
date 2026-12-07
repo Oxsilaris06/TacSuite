@@ -47,6 +47,14 @@ import { oiState } from '@oi/state.js';
 import type { OiPointAnnotation, OiShapeAnnotation } from '@shared/types/contracts.js';
 import type { PDFDocument } from 'pdf-lib';
 
+// Fausses photos sans en-tête d'image : la garde des dimensions a son propre test (image-bomb-entrees).
+vi.mock('@shared/image-dimensions.js', async (orig) => ({
+    ...(await orig<typeof import('@shared/image-dimensions.js')>()),
+    blobWithinLimits: async () => true,
+    dataUrlWithinLimits: () => true,
+    sourceWithinLimits: async () => true,
+}));
+
 // ---------------------------------------------------------------------------
 // Fixtures d'annotation — même écart de contrat que outils.ts (cf. son
 // en-tête) : OiShapeAnnotation ne déclare pas x/y/radius/width/height pour

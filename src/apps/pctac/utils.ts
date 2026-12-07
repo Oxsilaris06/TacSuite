@@ -6,6 +6,7 @@
  */
 
 import { confirmDialog } from '@shared/feedback.js';
+import { sourceWithinLimits } from '@shared/image-dimensions.js';
 
 type ImageSource = File | Blob | string;
 
@@ -20,12 +21,13 @@ function looksLikeHeic(source: ImageSource): boolean {
 }
 
 /** Cœur de la compression : charge la source (Blob/File OU dataURL) puis encode en JPEG. */
-function compressViaCanvas(
+async function compressViaCanvas(
     source: ImageSource,
     maxWidth: number,
     maxHeight: number,
     quality: number,
 ): Promise<string> {
+    if (!(await sourceWithinLimits(source))) throw new Error('Image illisible ou trop grande');
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
