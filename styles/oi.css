@@ -1225,6 +1225,10 @@
         body.light-mode #resetPatracdvrBtn.patracdvr-reset-btn {
             color: #000000;
         }
+        /* « Annuler » du déplacement groupé : même rouge que « Réinitialiser ». */
+        #patracBatchClear.btn-batch-clear { border-color: var(--danger-red); }
+        #patracBatchClear.btn-batch-clear .material-symbols-outlined { color: var(--danger-red); }
+        #patracBatchClear.btn-batch-clear:not(:disabled):hover { background-color: var(--danger-bg); }
 
         /* Modale « Configuration Unité » : grille de textareas d'options (style 4.html). */
         #uniteConfigModal .unite-config-grid { display: grid; gap: var(--space-4); }
@@ -4425,3 +4429,112 @@ textarea[aria-invalid="true"]:focus-visible {
     font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
+
+        /* PATRACDVR sur grand écran : les boutons d'action passent dans la marge
+           gauche, fixés à l'écran, tous visibles sans défilement ; leur taille
+           suit la hauteur de la fenêtre. Le déplacement groupé et sa liste de
+           cibles s'ouvrent à droite, par-dessus la page : la colonne ne grandit
+           jamais. Disposition inchangée en dessous de 1440 px. */
+        @media (min-width: 1440px) {
+            /* L'animation d'entrée laisse une transformation qui ferait de l'étape
+               le repère de position: fixed ; elle ne persiste plus une fois finie. */
+            .wizard-step[data-oi-section="patracdvr"].active { animation-fill-mode: backwards; opacity: 1; }
+            .patrac-actions {
+                --pa-btn: clamp(34px, 6.4vh, 60px);
+                --pa-gap: clamp(4px, 1vh, 12px);
+                position: fixed;
+                top: 50%;
+                transform: translateY(-50%);
+                left: calc((100vw - 880px) / 2 - 260px);
+                width: 240px;
+                z-index: 70;
+            }
+            .patrac-actions-inner { position: relative; display: flex; flex-direction: column; gap: var(--pa-gap); }
+            .patrac-actions .patracdvr-toolbar { grid-template-columns: 1fr; gap: var(--pa-gap); margin-block-end: 0; }
+            .patrac-actions .patrac-batch-controls { margin-block: 0; }
+            .patrac-actions button {
+                width: 100% !important;
+                min-height: var(--pa-btn) !important;
+                height: var(--pa-btn);
+                padding-block: 0 !important;
+                display: flex !important;
+                flex-direction: row !important;
+                align-items: center;
+                justify-content: flex-start !important;
+                gap: 10px;
+                line-height: 1.1;
+                font-size: clamp(13px, 1.9vh, 17px);
+            }
+            .patrac-actions button .material-symbols-outlined { font-size: clamp(18px, 2.6vh, 24px); margin: 0 !important; }
+            .patrac-actions #vehicle_creation_buttons,
+            .patrac-actions #cell_batch_buttons {
+                display: grid !important;
+                grid-template-columns: 1fr !important;
+                gap: var(--pa-gap) !important;
+            }
+            .patrac-actions h4.mt-20 { margin-block: calc(var(--pa-gap) * 1.5) 0; font-size: clamp(12px, 1.7vh, 15px); }
+
+            /* Déplacement groupé ouvert : son panneau remplace le bas de la
+               colonne (ajouts et cellules), sans cadre, mêmes boutons. */
+            .patrac-actions:has(#patracBatchBar:not([style*="none"])) h4.mt-20,
+            .patrac-actions:has(#patracBatchBar:not([style*="none"])) #vehicle_creation_buttons,
+            .patrac-actions:has(#patracBatchBar:not([style*="none"])) #cell_batch_buttons { display: none !important; }
+            .patrac-actions .patrac-batch-bar {
+                position: static;
+                margin: 0;
+                padding: 0;
+                gap: var(--pa-gap);
+                flex-direction: column;
+                align-items: stretch;
+                flex-wrap: nowrap;
+                background: none;
+                border: 0;
+                box-shadow: none;
+            }
+            .patrac-actions .patrac-batch-count {
+                min-width: 0;
+                margin-block: calc(var(--pa-gap) * 1.5) 0;
+                font-size: clamp(12px, 1.7vh, 15px);
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+            }
+            /* Liste des cibles : alignée sur le bord droit de la marge droite du
+               formulaire ; trop longue pour la hauteur de la fenêtre, elle
+               s'étend vers la gauche en colonnes, par-dessus la page. Repère
+               fixe = la colonne (transformée, centrée sur la fenêtre) : le bord
+               droit de la marge droite est à 880 + 280 + 240 px de son bord gauche. */
+            .patrac-actions .patrac-batch-targets {
+                --rows: 20;
+                position: fixed;
+                top: calc(50% - 50vh + 16px);
+                left: calc(880px + 280px + 240px);
+                transform: translateX(-100%);
+                width: max-content;
+                margin: 0;
+                padding: 8px;
+                grid-template-rows: repeat(var(--rows), 44px);
+                grid-auto-flow: column;
+                grid-auto-columns: minmax(240px, max-content);
+                column-gap: 8px;
+                row-gap: 6px;
+                background: var(--bg-card, #1a1a1a);
+                border: 1.5px solid var(--accent-blue, #3b82f6);
+                border-radius: 10px;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            }
+            /* patrac.ts affiche la liste par style.display = 'flex'. */
+            .patrac-actions .patrac-batch-targets:not([style*="none"]) { display: grid !important; }
+            .patrac-actions .patrac-batch-targets .patrac-batch-target-btn {
+                height: 44px;
+                min-height: 44px !important;
+                margin: 0 !important;
+                white-space: nowrap;
+                text-align: start;
+            }
+        }
+        /* Lignes de la liste des cibles : (hauteur minimale de la tranche - 48) / 52 px. */
+        @media (min-width: 1440px) and (max-height: 1099px) { .patrac-actions .patrac-batch-targets { --rows: 17; } }
+        @media (min-width: 1440px) and (max-height: 949px) { .patrac-actions .patrac-batch-targets { --rows: 14; } }
+        @media (min-width: 1440px) and (max-height: 799px) { .patrac-actions .patrac-batch-targets { --rows: 11; } }
+        @media (min-width: 1440px) and (max-height: 649px) { .patrac-actions .patrac-batch-targets { --rows: 8; } }
+        @media (min-width: 1440px) and (max-height: 499px) { .patrac-actions .patrac-batch-targets { --rows: 5; } }

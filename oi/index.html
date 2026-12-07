@@ -440,6 +440,7 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
 
                 <div class="wizard-step" data-oi-section="patracdvr">
                     <h2>7. PATRACDVR</h2>
+                    <div class="patrac-actions"><div class="patrac-actions-inner">
                     <div class="patracdvr-toolbar">
                         <button type="button" id="openUniteConfigBtn" class="patracdvr-member-btn"
                             title="Configuration Unité : gérer les options (fonctions, cellules, armes, équipement, tenue…)">
@@ -476,11 +477,30 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
                             title="Renvoyer les PAX sélectionnés vers « Personnel à attribuer »">
                             <span class="material-symbols-outlined" aria-hidden="true">logout</span> Désattribuer
                         </button>
-                        <button type="button" id="patracBatchClear" class="add-btn btn-batch-clear" disabled>
-                            <span class="material-symbols-outlined" aria-hidden="true">close</span> Effacer
+                        <button type="button" id="patracBatchClear" class="add-btn btn-batch-clear" disabled
+                            title="Annuler la sélection en cours">
+                            <span class="material-symbols-outlined" aria-hidden="true">close</span> Annuler
                         </button>
                         <div id="patracBatchTargets" class="patrac-batch-targets" style="display:none;"></div>
                     </div>
+
+                    <h4 class="mt-20">Ajouter un VL ou un PAX</h4>
+                    <div id="vehicle_creation_buttons"
+                        style=" display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;">
+                        <button type="button" class="add-btn add-vehicle-btn" id="addManualVehicleBtn"><span class="material-symbols-outlined" aria-hidden="true">local_taxi</span> Ajouter
+                            VL</button>
+                        <button type="button" class="add-btn add-vehicle-btn add-pax-btn" id="addManualMemberBtn"><span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+                            Ajouter PAX</button>
+                    </div>
+
+                    <h4 class="mt-20">Créer une cellule (2 PAX minimum)</h4>
+                    <div id="cell_batch_buttons" style="display: flex; flex-wrap: wrap; gap: 10px;">
+                        <button type="button" class="add-btn cell-batch-btn" data-cell="India" title="Crée une cellule India (Inter) avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">electric_bolt</span> Cellule India</button>
+                        <button type="button" class="add-btn cell-batch-btn" data-cell="AO" title="Crée une cellule AO avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">visibility</span> Cellule AO</button>
+                        <button type="button" class="add-btn cell-batch-btn" data-cell="Effrac" title="Crée la cellule Effraction avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">hardware</span> Cellule Effraction</button>
+                    </div>
+
+                    </div></div>
 
                     <div id="quickEditPanel" style="display:none;">
                         <div class="member-info-header">
@@ -508,22 +528,6 @@ présumé de (Nom Adversaire 1) et (Nom Adversaire 2) après avoir bouclé celui
                         </div>
 
                         <div class="quick-edit-content"></div>
-                    </div>
-
-                    <h4 class="mt-20">Ajouter un VL ou un PAX</h4>
-                    <div id="vehicle_creation_buttons"
-                        style=" display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;">
-                        <button type="button" class="add-btn add-vehicle-btn" id="addManualVehicleBtn"><span class="material-symbols-outlined" aria-hidden="true">local_taxi</span> Ajouter
-                            VL</button>
-                        <button type="button" class="add-btn add-vehicle-btn add-pax-btn" id="addManualMemberBtn"><span class="material-symbols-outlined" aria-hidden="true">person_add</span>
-                            Ajouter PAX</button>
-                    </div>
-
-                    <h4 class="mt-20">Créer une cellule (2 PAX minimum)</h4>
-                    <div id="cell_batch_buttons" style="display: flex; flex-wrap: wrap; gap: 10px;">
-                        <button type="button" class="add-btn cell-batch-btn" data-cell="India" title="Crée une cellule India (Inter) avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">electric_bolt</span> Cellule India</button>
-                        <button type="button" class="add-btn cell-batch-btn" data-cell="AO" title="Crée une cellule AO avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">visibility</span> Cellule AO</button>
-                        <button type="button" class="add-btn cell-batch-btn" data-cell="Effrac" title="Crée la cellule Effraction avec plusieurs PAX d'un coup"><span class="material-symbols-outlined" aria-hidden="true">hardware</span> Cellule Effraction</button>
                     </div>
 
                     <h4 class="mt-20">Composition des véhicules</h4>
