@@ -14,3 +14,22 @@ describe('autoScrollStep', () => {
         expect(autoScrollStep(800, 800)).toBe(18);
     });
 });
+
+describe('pointerOverFixedColumn', () => {
+    it('vrai au-dessus d’une colonne fixe (personnel, corbeille), faux ailleurs', async () => {
+        const { pointerOverFixedColumn } = await import('@oi/drag-autoscroll.js');
+        document.body.innerHTML = '<div class="patrac-side" style="position:fixed"><div id="trashCan"></div></div><p id="milieu"></p>';
+        const trash = document.getElementById('trashCan')!;
+        const milieu = document.getElementById('milieu')!;
+        document.elementFromPoint = (x: number) => (x > 100 ? trash : milieu);
+        expect(pointerOverFixedColumn(500, 700)).toBe(true);
+        expect(pointerOverFixedColumn(50, 700)).toBe(false);
+    });
+    it('faux si la colonne n’est pas fixe (mobile)', async () => {
+        const { pointerOverFixedColumn } = await import('@oi/drag-autoscroll.js');
+        document.body.innerHTML = '<div class="patrac-side"><div id="trashCan"></div></div>';
+        const trash = document.getElementById('trashCan')!;
+        document.elementFromPoint = () => trash;
+        expect(pointerOverFixedColumn(500, 700)).toBe(false);
+    });
+});

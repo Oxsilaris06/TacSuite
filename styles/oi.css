@@ -4562,10 +4562,24 @@ textarea[aria-invalid="true"]:focus-visible {
         min-height: 80px;
         overflow-y: auto;
         display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: 6px;
         padding: 8px;
     }
+    /* Même disposition qu'un membre dans un véhicule. */
+    .patrac-side #unassigned_members_container .patracdvr-member-btn { min-height: 44px; width: 100%; flex-direction: row; justify-content: flex-start; align-items: center; gap: var(--space-3); padding: 6px var(--space-3); text-align: start; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn:hover, .patrac-side #unassigned_members_container .patracdvr-member-btn.member-active { transform: none; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .role-icon { margin: 0; flex: 0 0 34px; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .role-icon .material-symbols-outlined { font-size: 24px; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .role-icon--chef .role-star { font-size: 32px; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .role-icon--chef .role-badge { font-size: 14px; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .fonction { margin: 0; max-width: none; flex: 1 1 auto; min-width: 4em; white-space: normal; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .dir-info { margin: 0 0 0 auto; flex-shrink: 0; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn.dir-common .dir-info { display: none; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn { display: grid; grid-template-columns: 34px auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .dir-info { grid-column: 3; justify-self: start; margin: 0; }
+    .patrac-side #unassigned_members_container .patracdvr-member-btn .dir-info { grid-column: 1 / -1; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; justify-content: flex-start; }
     .patrac-side #trashCan {
         flex: none;
         margin: 0;

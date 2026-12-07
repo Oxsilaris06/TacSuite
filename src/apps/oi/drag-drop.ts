@@ -246,7 +246,7 @@ function handleTouchMove(e: TouchEvent): void {
 
     // Déplacer le clone
     positionTouchClone(touch.clientX, touch.clientY);
-    updateDragAutoScroll(touch.clientY);
+    updateDragAutoScroll(touch.clientY, touch.clientX);
 
     // Identifier la zone de drop sous le doigt
     if (touchDragClone) touchDragClone.style.display = 'none'; // Cacher brièvement pour voir dessous
@@ -614,7 +614,7 @@ function initializeDragDropListeners(): void {
 // drag.js:340 — état de module local (jamais dans state.ts).
 let documentDragTransferInitialized = false;
 function onDocumentDragOver(e: DragEvent): void {
-    updateDragAutoScroll(e.clientY);
+    updateDragAutoScroll(e.clientY, e.clientX);
 }
 
 // drag.js:341-366
