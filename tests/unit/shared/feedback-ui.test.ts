@@ -133,6 +133,14 @@ describe('toasts sur téléphone', () => {
 });
 
 describe('fenêtres de confirmation et de saisie', () => {
+  it('messageParts : les passages { strong } sont en gras, sans interpréter de HTML', () => {
+    void confirmDialog({ message: 'Supprimer A ?', messageParts: ['Supprimer ', { strong: '<b>A</b>' }, ' ?'] });
+    const p = document.querySelector('dialog.tac-confirm-dialog .tac-confirm-message:last-of-type')!;
+    const strong = [...document.querySelectorAll('dialog.tac-confirm-dialog .tac-confirm-message strong')].pop()!;
+    expect(strong.textContent).toBe('<b>A</b>');
+    expect(p.querySelector('b')).toBeNull();
+  });
+
   it('les boutons font au moins 44 px de haut (mesuré : 38 px sur téléphone)', () => {
     void confirmDialog({ message: 'Supprimer ?' });
     expect(rule('.tac-confirm-btn')).toMatch(/min-height:\s*44px/);

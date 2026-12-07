@@ -429,8 +429,47 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
         expect(document.body.contains(b)).toBe(false);
         expect(confirmDialogSpy).toHaveBeenCalledWith(expect.objectContaining({
             message: 'Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT les membres AAA, BBB de la session ?',
+            messageParts: ['Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT les membres ', { strong: 'AAA' }, ', ', { strong: 'BBB' }, ' de la session ?'],
             danger: true,
         }));
+    });
+
+    it('Ctrl+clic sur un membre lance le déplacement groupé et le sélectionne', async () => {
+        setupDom();
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+        window.togglePatracBatchMode(false);
+        const row = document.createElement('div');
+        document.body.appendChild(row);
+        const a = must(window.addPatracdvrMember(row, { trigramme: 'CTL' }));
+        a.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        expect(document.body.classList.contains('patrac-batch-mode')).toBe(true);
+        expect(a.classList.contains('batch-selected')).toBe(true);
+        window.togglePatracBatchMode(false);
+    });
+
+    it('Ctrl+C sur un membre désigné puis Ctrl+V sur un véhicule survolé colle une copie', async () => {
+        setupDom();
+        await import('@oi/patrac.js');
+        window.togglePatracBatchMode(false);
+        window.syncDomToStore = vi.fn();
+        const src = document.createElement('div');
+        document.body.appendChild(src);
+        const a = must(window.addPatracdvrMember(src, { trigramme: 'CPY', cellule: 'AO 2', fonction: 'DE' }));
+        a.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }));
+        const vl = document.createElement('div');
+        vl.className = 'patracdvr-vehicle-row';
+        vl.innerHTML = '<div class="patracdvr-members-container"></div>';
+        document.body.appendChild(vl);
+        vl.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, bubbles: true }));
+        const pasted = vl.querySelectorAll<HTMLElement>('.patracdvr-member-btn');
+        expect(pasted.length).toBe(1);
+        expect(pasted[0]!.dataset.trigramme).toBe('CPY');
+        expect(pasted[0]!.dataset.cellule).toBe('AO 2');
+        expect(pasted[0]!.id).not.toBe(a.id);
+        expect(src.contains(a)).toBe(true);
     });
 
     it('setupQuickEditPanel crée une ligne .qe-row par entrée de quickEditMapping', async () => {

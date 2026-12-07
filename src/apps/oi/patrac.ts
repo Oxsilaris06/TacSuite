@@ -661,7 +661,7 @@ function flashAutoSave(): void {
  * `typeof event.stopPropagation === 'function'` (:476) distingue les deux à
  * l'exécution — d'où ce type d'union minimal plutôt que `MouseEvent` strict.
  */
-type PatracSelectionEvent = { target: EventTarget | null; stopPropagation?: () => void };
+type PatracSelectionEvent = { target: EventTarget | null; stopPropagation?: () => void; ctrlKey?: boolean; metaKey?: boolean };
 
 // patrac.js:472-508
 function handleMemberSelection(event: PatracSelectionEvent): void {
@@ -674,6 +674,7 @@ function handleMemberSelection(event: PatracSelectionEvent): void {
 
     // PROPOSITION 4 — Déplacement groupé : en mode sélection multiple, un clic
     // (dé)sélectionne le PAX au lieu d'ouvrir l'édition rapide.
+    if (!_patracBatchMode && (event.ctrlKey || event.metaKey)) togglePatracBatchMode(true);
     if (_patracBatchMode) {
         _patracBatchToggle(clickedButton);
         return;
@@ -922,9 +923,11 @@ function patracBatchUnassign(): void {
 async function patracBatchTrash(): Promise<void> {
     const els = Array.from(_patracBatchSel).map(id => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
     if (!els.length) return;
-    const names = els.map(el => el.dataset.trigramme || '?').join(', ');
+    const trigrammes = els.map(el => el.dataset.trigramme || '?');
+    const lead = `Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT ${els.length > 1 ? 'les membres' : 'le membre'} `;
     const confirmed = await confirmDialog({
-        message: `Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT ${els.length > 1 ? 'les membres' : 'le membre'} ${names} de la session ?`,
+        message: `${lead}${trigrammes.join(', ')} de la session ?`,
+        messageParts: [lead, ...trigrammes.flatMap((t, i) => (i ? [', ', { strong: t }] : [{ strong: t }])), ' de la session ?'],
         confirmLabel: 'Supprimer',
         danger: true,
     });
@@ -1343,6 +1346,40 @@ window.loadConfigObject = loadConfigObject;
 // Proposition 4 — déplacement en lot (batch)
 window.togglePatracBatchMode = togglePatracBatchMode;
 window.patracBatchSelectWholeCell = patracBatchSelectWholeCell;
+let _copiedMember: Record<string, string> | null = null;
+let _hoveredVehicle: HTMLElement | null = null;
+
+function _isTyping(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+}
+
+/** Ctrl+C copie le membre désigné ; Ctrl+V en colle une copie dans le véhicule survolé. */
+function _onPatracClipboardKey(e: KeyboardEvent): void {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || _isTyping(e.target)) return;
+    if (window.getSelection?.()?.toString()) return;
+    const key = e.key.toLowerCase();
+    if (key === 'c') {
+        const active = oiState.activeMemberId ? document.getElementById(oiState.activeMemberId) : null;
+        if (!active) return;
+        _copiedMember = { ...active.dataset } as Record<string, string>;
+        toast(`${_copiedMember['trigramme'] || 'Membre'} copié.`, { kind: 'success' });
+        e.preventDefault();
+    } else if (key === 'v' && _copiedMember) {
+        const target = _hoveredVehicle?.isConnected ? _hoveredVehicle.querySelector<HTMLElement>('.patracdvr-members-container') : null;
+        if (!target) return;
+        addPatracdvrMember(target, _copiedMember as Partial<OiPatracMember>);
+        persistAfterDrag();
+        toast(`${_copiedMember['trigramme'] || 'Membre'} collé dans ${_hoveredVehicle?.dataset.vehicleName || 'le véhicule'}.`, { kind: 'success' });
+        e.preventDefault();
+    }
+}
+
+document.addEventListener('keydown', _onPatracClipboardKey);
+document.addEventListener('mouseover', (e) => {
+    _hoveredVehicle = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.patracdvr-vehicle-row') ?? null;
+});
+
 window.patracBatchShowTargets = patracBatchShowTargets;
 window.patracBatchMoveTo = patracBatchMoveTo;
 window.patracBatchUnassign = patracBatchUnassign;

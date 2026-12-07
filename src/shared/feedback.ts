@@ -78,6 +78,8 @@ export interface ConfirmDialogOptions {
   /** Titre optionnel (omis si absent — le message seul suffit dans la plupart des cas). */
   title?: string;
   message: string;
+  /** Rendu du message par morceaux : `{ strong }` en gras. Texte seul, jamais interprété comme du HTML. `message` reste le nom accessible. */
+  messageParts?: (string | { strong: string })[];
   /** @default 'Confirmer' */
   confirmLabel?: string;
   /** @default 'Annuler' */
@@ -862,6 +864,7 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<ConfirmDia
   const {
     title,
     message,
+    messageParts,
     confirmLabel = 'Confirmer',
     cancelLabel = 'Annuler',
     danger = false,
@@ -887,7 +890,16 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<ConfirmDia
 
     const p = document.createElement('p');
     p.className = 'tac-confirm-message';
-    p.textContent = message;
+    if (messageParts) {
+      p.append(...messageParts.map((part) => {
+        if (typeof part === 'string') return part;
+        const b = document.createElement('strong');
+        b.textContent = part.strong;
+        return b;
+      }));
+    } else {
+      p.textContent = message;
+    }
     dialog.appendChild(p);
 
     const actions = document.createElement('div');
