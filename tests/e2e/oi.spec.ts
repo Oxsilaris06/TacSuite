@@ -559,11 +559,16 @@ test.describe('OI — Checklist fonctionnelle', () => {
     await expect(page.locator('.patracdvr-member-btn.batch-selected')).toHaveCount(2);
 
     const vehicle = page.locator('.patracdvr-vehicle-row[data-vehicle-name="VGRP"]');
-    const box = await vehicle.locator('.patracdvr-members-container').boundingBox();
+    await vehicle.locator('.patracdvr-members-container').scrollIntoViewIfNeeded();
     await pool.locator('.patracdvr-member-btn[data-trigramme="GR1"]').hover();
+    const box = await vehicle.locator('.patracdvr-members-container').boundingBox();
     await page.mouse.down();
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 8 });
-    await expect(vehicle.locator('.patracdvr-member-btn')).toHaveCount(2, { timeout: 1500 });
+    // Le DnD HTML5 simulé n'émet un dragover qu'à chaque mouvement : on bouge jusqu'à voir la sélection suivre.
+    let dy = 0;
+    await expect(async () => {
+      await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2 + (dy++ % 2), { steps: 4 });
+      await expect(vehicle.locator('.patracdvr-member-btn')).toHaveCount(2, { timeout: 300 });
+    }).toPass({ timeout: 4000 });
     await page.mouse.up();
     await expect(vehicle.locator('.patracdvr-member-btn')).toHaveCount(2, { timeout: 1500 });
 
@@ -1472,6 +1477,29 @@ test.describe('OI — ergonomie', () => {
         return Math.min(r.width, r.height) < 43.5 ? [`${b.className || b.textContent?.trim()} ${Math.round(r.width)}x${Math.round(r.height)}`] : [];
       })));
   }
+
+  test('PATRACDVR sur grand écran : le bandeau de mise à jour reste visible au-dessus des colonnes latérales', async ({ page }) => {
+    for (const [width, height] of [[1440, 720], [1440, 900], [1920, 953]] as const) {
+      await page.setViewportSize({ width, height });
+      await gotoOi(page);
+      await goToStepViaBullet(page, 6);
+      await page.waitForTimeout(800);
+      await page.evaluate(async () => {
+        const url = '/src/shared/feedback.ts';
+        const m = (await import(/* @vite-ignore */ url)) as typeof import('../../src/shared/feedback.js');
+        m.showBanner('e2e-maj', { message: 'Nouvelle version prête', level: 'info', actions: [{ label: 'Recharger', onClick: () => undefined }] });
+      });
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => {
+        const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        return { banner: box('#tac-banner-container').bottom, left: box('.patrac-actions'), right: box('.patrac-side') };
+      });
+      expect(r.left.top, `${width}x${height} colonne gauche`).toBeGreaterThanOrEqual(r.banner);
+      expect(r.right.top, `${width}x${height} colonne droite`).toBeGreaterThanOrEqual(r.banner);
+      expect(r.left.bottom, `${width}x${height} colonne gauche`).toBeLessThanOrEqual(height);
+      expect(r.right.bottom, `${width}x${height} colonne droite`).toBeLessThanOrEqual(height);
+    }
+  });
 
   test('cibles tactiles ≥ 44 px : tutoriel, ordre des sections, suppression d\'un VL', async ({ page }) => {
     await gotoOi(page);

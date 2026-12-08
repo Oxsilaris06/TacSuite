@@ -4441,10 +4441,10 @@ textarea[aria-invalid="true"]:focus-visible {
             .wizard-step[data-oi-section="patracdvr"].active { animation-fill-mode: backwards; opacity: 1; }
             .patrac-actions {
                 --pa-w: clamp(220px, calc((100vw - 880px) / 2 - 40px), 280px);
-                --pa-btn: clamp(36px, 7vh, 72px);
+                --pa-btn: clamp(36px, calc((100vh - var(--tac-banner-h, 0px)) * 0.07), 72px);
                 --pa-gap: clamp(4px, 1vh, 12px);
                 position: fixed;
-                top: 50%;
+                top: calc(50% + var(--tac-banner-h, 0px) / 2);
                 transform: translateY(-50%);
                 left: calc((100vw - 880px) / 2 - 20px - var(--pa-w));
                 width: var(--pa-w);
@@ -4507,7 +4507,7 @@ textarea[aria-invalid="true"]:focus-visible {
             .patrac-actions .patrac-batch-targets {
                 --rows: 20;
                 position: fixed;
-                top: calc(50% - 50vh + 16px);
+                top: calc(50% - 50vh + 16px + var(--tac-banner-h, 0px) / 2);
                 left: calc(50vw + 440px + var(--pa-w));
                 transform: translateX(-100%);
                 width: max-content;
@@ -4546,11 +4546,11 @@ textarea[aria-invalid="true"]:focus-visible {
     .wizard-step[data-oi-section="patracdvr"].active .patrac-side {
         --pa-w: clamp(220px, calc((100vw - 880px) / 2 - 40px), 280px);
         position: fixed;
-        top: 50%;
+        top: calc(50% + var(--tac-banner-h, 0px) / 2);
         transform: translateY(-50%);
         left: calc(50vw + 460px);
         width: var(--pa-w);
-        max-height: calc(100vh - 32px);
+        max-height: calc(100vh - var(--tac-banner-h, 0px) - 32px);
         display: flex;
         flex-direction: column;
         gap: 10px;
