@@ -1459,13 +1459,23 @@ function _onPatracHover(e: MouseEvent): void {
 }
 
 // Un seul jeu d'écouteurs, même si le module est rechargé (HMR, tests).
+/** Clic gauche ailleurs que sur un membre, la barre de lot, le menu ou une fenêtre : la sélection groupée est vidée. */
+function _onPatracClick(e: MouseEvent): void {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || _patracBatchSel.size === 0) return;
+    const t = e.target as Element | null;
+    if (t?.closest('.patracdvr-member-btn, #patracBatchBar, #patracBatchToggleBtn, #memberContextMenu, dialog')) return;
+    patracBatchClear();
+}
+
 const _shortcutHost = window as unknown as { __patracShortcutsOff?: () => void };
 _shortcutHost.__patracShortcutsOff?.();
 document.addEventListener('keydown', _onPatracKey);
 document.addEventListener('mouseover', _onPatracHover);
+document.addEventListener('click', _onPatracClick);
 _shortcutHost.__patracShortcutsOff = () => {
     document.removeEventListener('keydown', _onPatracKey);
     document.removeEventListener('mouseover', _onPatracHover);
+    document.removeEventListener('click', _onPatracClick);
     _patracObserver.disconnect();
 };
 _patracObserver.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-vehicle-name', 'data-trigramme', 'data-cellule', 'data-fonction', 'data-dir', 'data-principales', 'data-secondaires', 'data-afis', 'data-grenades', 'data-equipement', 'data-equipement2', 'data-tenue', 'data-gpb'] });

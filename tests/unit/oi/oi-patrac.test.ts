@@ -487,6 +487,26 @@ describe('Bonus — rendu et structure (hors preuves mandatées)', () => {
         window.togglePatracBatchMode(false);
     });
 
+    it('un clic gauche hors des membres et de la barre désélectionne la sélection groupée', async () => {
+        setupDom();
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+        window.togglePatracBatchMode(false);
+        const row = document.createElement('div');
+        document.body.appendChild(row);
+        const a = must(window.addPatracdvrMember(row, { trigramme: 'DS1' }));
+        const b = must(window.addPatracdvrMember(row, { trigramme: 'DS2' }));
+        a.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        b.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        const bar = document.getElementById('patracBatchBar');
+        if (bar) bar.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(b.classList.contains('batch-selected')).toBe(true);
+        row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(a.classList.contains('batch-selected')).toBe(false);
+        expect(b.classList.contains('batch-selected')).toBe(false);
+        window.togglePatracBatchMode(false);
+    });
+
     it('Ctrl+C sur un membre désigné puis Ctrl+V sur un véhicule survolé colle une copie', async () => {
         setupDom();
         await import('@oi/patrac.js');

@@ -575,3 +575,80 @@ describe('abandon du glisser — aucun déplacement fantôme', () => {
         expect(member.parentElement).toBe(source);
     });
 });
+
+describe('PATRACDVR — glisser un membre de la sélection groupée déplace toute la sélection', () => {
+    it('drop sur un véhicule : les autres sélectionnés suivent, juste après le membre glissé', async () => {
+        const { wireDropContainer } = await import('@oi/drag-drop.js');
+        window.updateMemberButtonVisuals = vi.fn();
+        window.syncDomToStore = vi.fn();
+
+        const pool = document.createElement('div');
+        const a = makeMemberBtn('grp_a', 'India 2');
+        const b = makeMemberBtn('grp_b', 'Sans');
+        const c = makeMemberBtn('grp_c', 'India 2');
+        pool.append(a, b, c);
+        a.classList.add('batch-selected');
+        b.classList.add('batch-selected');
+        const target = document.createElement('div');
+        target.id = 'vehicle_grp';
+        document.body.append(pool, target);
+        wireDropContainer(target);
+
+        const dt = new FakeDataTransfer();
+        dt.setData('text/plain', 'grp_a');
+        target.dispatchEvent(makeDragEvent('drop', { dataTransfer: dt as unknown as DataTransfer }));
+
+        expect([...target.children].map((el) => el.id)).toEqual(['grp_a', 'grp_b']);
+        expect(c.parentElement).toBe(pool);
+        expect(b.dataset.cellule).toBe('India 1');
+        expect(window.updateMemberButtonVisuals).toHaveBeenCalledWith(b);
+    });
+
+    it('membre glissé hors sélection : il part seul', async () => {
+        const { wireDropContainer } = await import('@oi/drag-drop.js');
+        window.updateMemberButtonVisuals = vi.fn();
+        window.syncDomToStore = vi.fn();
+
+        const pool = document.createElement('div');
+        const a = makeMemberBtn('solo_a', 'India 2');
+        const b = makeMemberBtn('solo_b', 'India 2');
+        pool.append(a, b);
+        b.classList.add('batch-selected');
+        const target = document.createElement('div');
+        document.body.append(pool, target);
+        wireDropContainer(target);
+
+        const dt = new FakeDataTransfer();
+        dt.setData('text/plain', 'solo_a');
+        target.dispatchEvent(makeDragEvent('drop', { dataTransfer: dt as unknown as DataTransfer }));
+
+        expect([...target.children].map((el) => el.id)).toEqual(['solo_a']);
+    });
+
+    it('drop sur la corbeille : une confirmation liste tous les trigrammes, puis tous sont supprimés', async () => {
+        const { wireDropContainer } = await import('@oi/drag-drop.js');
+        window.syncDomToStore = vi.fn();
+
+        const a = makeMemberBtn('tr_a', 'India 2');
+        const b = makeMemberBtn('tr_b', 'India 2');
+        a.dataset.trigramme = 'AAA';
+        b.dataset.trigramme = 'BBB';
+        a.classList.add('batch-selected');
+        b.classList.add('batch-selected');
+        const trash = document.createElement('div');
+        trash.id = 'trashCan';
+        document.body.append(a, b, trash);
+        wireDropContainer(trash);
+
+        const dt = new FakeDataTransfer();
+        dt.setData('text/plain', 'tr_b');
+        trash.dispatchEvent(makeDragEvent('drop', { dataTransfer: dt as unknown as DataTransfer }));
+
+        await vi.waitFor(() => {
+            expect(document.getElementById('tr_a')).toBeNull();
+            expect(document.getElementById('tr_b')).toBeNull();
+        });
+        const opts = (confirmDialogSpy.mock.calls[0] as unknown as [{ messageParts: unknown[] }])[0];
+        expect(opts.messageParts).toEqual(['Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT les membres ', { strong: 'AAA' }, ', ', { strong: 'BBB' }, ' de la session ?']);
+    });
+});

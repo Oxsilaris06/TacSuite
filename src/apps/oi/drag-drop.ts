@@ -309,23 +309,7 @@ async function handleTouchEnd(e: TouchEvent): Promise<void> {
         // de module) est remis à `null` en fin de fonction et pourrait en théorie être
         // réaffecté par un nouveau `touchstart` pendant l'attente de la confirmation.
         const item = touchDragItem;
-        const confirmed = await confirmDialog({
-            message: `Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT le membre ${item.dataset.trigramme || 'N/A'} ?`,
-            confirmLabel: 'Supprimer',
-            danger: true,
-        });
-        if (confirmed) {
-            const memberId = item.id;
-            item.remove();
-            if (oiState.activeMemberId === memberId) {
-                oiState.activeMemberId = null;
-                // drag.js:115 — `#quickEditPanel` est toujours dans le DOM en
-                // pratique ; garde ajoutée pour `HTMLElement | null` strict.
-                const quickEditPanel = document.getElementById('quickEditPanel');
-                if (quickEditPanel) quickEditPanel.style.display = 'none';
-            }
-            persistAfterDrag();
-        }
+        await trashMembers(draggedGroup(item));
         if (touchDragItem === item) {
             touchDragItem.classList.remove('dragging');
             touchDragItem = null;
@@ -349,23 +333,64 @@ async function handleTouchEnd(e: TouchEvent): Promise<void> {
             dropContainer.insertBefore(touchDragItem, afterElement);
         }
 
-        const isUnassignedZone = dropContainer.id === 'unassigned_members_container';
-        if (!isUnassignedZone && touchDragItem.dataset.cellule === 'Sans') {
-            touchDragItem.dataset.cellule = 'India 1';
-        }
-
-        window.updateMemberButtonVisuals(touchDragItem);
-        if (touchDragItem.id === oiState.activeMemberId) {
-            touchDragItem.classList.remove('member-active');
-            oiState.activeMemberId = null;
-            const quickEditPanel = document.getElementById('quickEditPanel');
-            if (quickEditPanel) quickEditPanel.style.display = 'none';
-        }
+        placeGroup(touchDragItem, dropContainer);
         persistAfterDrag();
     }
 
     // Reset variables
     resetTouchDrag();
+}
+
+/** Membres glissés : toute la sélection groupée si le membre saisi en fait partie, sinon lui seul. */
+function draggedGroup(item: HTMLElement): HTMLElement[] {
+    if (!item.classList.contains('batch-selected')) return [item];
+    const others = [...document.querySelectorAll<HTMLElement>('.patracdvr-member-btn.batch-selected')].filter((el) => el !== item);
+    return [item, ...others];
+}
+
+/** Place les autres membres de la sélection juste après `item`, déjà posé dans `container`. */
+function placeGroup(item: HTMLElement, container: HTMLElement): HTMLElement[] {
+    const group = draggedGroup(item);
+    item.after(...group.slice(1));
+    const isUnassignedZone = container.id === 'unassigned_members_container';
+    for (const member of group) {
+        if (!isUnassignedZone && member.dataset.cellule === 'Sans') member.dataset.cellule = 'India 1';
+        window.updateMemberButtonVisuals(member);
+        if (member.id === oiState.activeMemberId) {
+            member.classList.remove('member-active');
+            oiState.activeMemberId = null;
+            const quickEditPanel = document.getElementById('quickEditPanel');
+            if (quickEditPanel) quickEditPanel.style.display = 'none';
+        }
+    }
+    return group;
+}
+
+/** Confirme puis supprime définitivement les membres ; vrai si supprimés. */
+async function trashMembers(members: HTMLElement[]): Promise<boolean> {
+    members = [...members].sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    const trigs = members.map((m) => m.dataset.trigramme || 'N/A');
+    const lead = `Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT ${trigs.length > 1 ? 'les membres' : 'le membre'} `;
+    const parts: (string | { strong: string })[] = [lead];
+    trigs.forEach((t, i) => parts.push(...(i ? [', '] : []), { strong: t }));
+    parts.push(' de la session ?');
+    const ok = await confirmDialog({
+        message: `${lead}${trigs.join(', ')} de la session ?`,
+        messageParts: parts,
+        confirmLabel: 'Supprimer',
+        danger: true,
+    });
+    if (!ok) return false;
+    for (const m of members) {
+        m.remove();
+        if (oiState.activeMemberId === m.id) {
+            oiState.activeMemberId = null;
+            const quickEditPanel = document.getElementById('quickEditPanel');
+            if (quickEditPanel) quickEditPanel.style.display = 'none';
+        }
+    }
+    persistAfterDrag();
+    return true;
 }
 
 // drag.js:153-167
@@ -476,24 +501,7 @@ function handleDrop(e: DragEvent): void {
             else targetContainer.insertBefore(draggedItem, afterElement);
         }
         dragCommitted = true;
-
-        const isUnassignedZone = targetContainer.id === 'unassigned_members_container';
-
-        if (!isUnassignedZone && draggedItem.dataset.cellule === 'Sans') {
-            draggedItem.dataset.cellule = 'India 1';
-        }
-
-        window.updateMemberButtonVisuals(draggedItem);
-
-        // Désélectionner le membre actif si déplacé
-        if (draggedItem.id === oiState.activeMemberId) {
-            draggedItem.classList.remove('member-active');
-            oiState.activeMemberId = null;
-            if (window.innerWidth >= 768) {
-                const quickEditPanel = document.getElementById('quickEditPanel');
-                if (quickEditPanel) quickEditPanel.style.display = 'none';
-            }
-        }
+        placeGroup(draggedItem, targetContainer);
 
         // CONFORMITÉ: Sauvegarde après le changement de conteneur/statut
         persistAfterDrag();
@@ -517,25 +525,7 @@ async function handleDeleteDrop(e: DragEvent): Promise<void> {
     const draggedItem = document.getElementById(draggedId);
 
     if (draggedItem && draggedItem.classList.contains('patracdvr-member-btn')) {
-        const confirmation = await confirmDialog({
-            message: `Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT le membre ${draggedItem.dataset.trigramme || 'N/A'} de la session ?`,
-            confirmLabel: 'Supprimer',
-            danger: true,
-        });
-
-        if (confirmation) {
-            dragCommitted = true;
-            const memberId = draggedItem.id;
-            draggedItem.remove();
-
-            if (oiState.activeMemberId === memberId) {
-                oiState.activeMemberId = null;
-                const quickEditPanel = document.getElementById('quickEditPanel');
-                if (quickEditPanel) quickEditPanel.style.display = 'none';
-            }
-            // CONFORMITÉ: Sauvegarde après suppression définitive
-            persistAfterDrag();
-        }
+        if (await trashMembers(draggedGroup(draggedItem))) dragCommitted = true;
     }
 }
 

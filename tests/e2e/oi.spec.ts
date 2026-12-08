@@ -547,6 +547,25 @@ test.describe('OI — Checklist fonctionnelle', () => {
     });
   });
 
+  test('PATRACDVR — Ctrl+clic puis glisser déplace toute la sélection, un clic ailleurs la vide', async ({ page }) => {
+    await goToStepViaBullet(page, 6);
+    await withPrompt(page, 'VGRP', () => page.locator('#addManualVehicleBtn').click());
+    await withPrompt(page, 'GR1', () => page.locator('#addManualMemberBtn').click());
+    await withPrompt(page, 'GR2', () => page.locator('#addManualMemberBtn').click());
+    await page.waitForTimeout(500);
+    const pool = page.locator('#unassigned_members_container');
+    await pool.locator('.patracdvr-member-btn[data-trigramme="GR1"]').click({ modifiers: ['ControlOrMeta'] });
+    await pool.locator('.patracdvr-member-btn[data-trigramme="GR2"]').click({ modifiers: ['ControlOrMeta'] });
+    await expect(page.locator('.patracdvr-member-btn.batch-selected')).toHaveCount(2);
+
+    const vehicle = page.locator('.patracdvr-vehicle-row[data-vehicle-name="VGRP"]');
+    await pool.locator('.patracdvr-member-btn[data-trigramme="GR1"]').dragTo(vehicle.locator('.patracdvr-members-container'), { timeout: 4000 });
+    await expect(vehicle.locator('.patracdvr-member-btn')).toHaveCount(2, { timeout: 1500 });
+
+    await page.locator('#patracdvr_container').click({ position: { x: 2, y: 2 }, force: true });
+    await expect(page.locator('.patracdvr-member-btn.batch-selected')).toHaveCount(0);
+  });
+
   test('PATRACDVR — panneau quick-edit (sélection PAX, couplage cellule↔fonction)', async ({ page }) => {
     await goToStepViaBullet(page, 6);
     await withPrompt(page, 'QED', () => page.locator('#addManualMemberBtn').click());
