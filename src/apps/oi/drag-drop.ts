@@ -122,6 +122,9 @@ interface DragOrigin {
     item: HTMLElement;
     parent: HTMLElement;
     next: Node | null;
+    rank: number;
+    /** Autres membres de la sélection groupée, avec leur place d'origine, dans l'ordre du DOM. */
+    companions: { item: HTMLElement; parent: HTMLElement; next: Node | null; rank: number }[];
 }
 /** Position d'origine du glisser en cours : restauration si le drop est abandonné. */
 let dragOrigin: DragOrigin | null = null;
@@ -348,6 +351,11 @@ function draggedGroup(item: HTMLElement): HTMLElement[] {
     return [item, ...others];
 }
 
+/** Rang d'un élément dans l'ordre du document, figé au début du glisser. */
+function docRank(el: HTMLElement): number {
+    return [...document.querySelectorAll('*')].indexOf(el);
+}
+
 /** Place les autres membres de la sélection juste après `item`, déjà posé dans `container`. */
 function placeGroup(item: HTMLElement, container: HTMLElement): HTMLElement[] {
     const group = draggedGroup(item);
@@ -431,6 +439,7 @@ function handleDragOver(e: DragEvent): void {
             } else {
                 targetContainer.insertBefore(draggedItem, afterElement);
             }
+            if (dragOrigin?.item === draggedItem && dragOrigin.companions.length) draggedItem.after(...dragOrigin.companions.map((c) => c.item));
         }
     }
     // NOUVEAU: Gestion Drop Photos (Réorganisation)
@@ -618,8 +627,15 @@ function initDocumentDragTransfer(): void {
         // glisser abandonné (lâché hors zone) doit revenir en place. Les chips
         // d'ordre (colonne/pénétration/rame) gardent leur logique propre.
         dragOrigin = target.matches(COMMITTED_DRAG_SELECTOR) && target.parentElement
-            ? { item: target, parent: target.parentElement, next: target.nextSibling }
+            ? {
+                item: target,
+                parent: target.parentElement,
+                next: target.nextSibling,
+                rank: docRank(target),
+                companions: draggedGroup(target).slice(1).flatMap((m) => (m.parentElement ? [{ item: m, parent: m.parentElement, next: m.nextSibling, rank: docRank(m) }] : [])),
+            }
             : null;
+        dragOrigin?.companions.forEach((c) => c.item.classList.add('drag-companion'));
         dragCommitted = false;
 
         (e.dataTransfer as DataTransfer).setData('text/plain', target.id);
@@ -636,8 +652,13 @@ function initDocumentDragTransfer(): void {
             // Abandon : aucune cible n'a reçu le drop -> retour à la position
             // d'origine, puis persistance de l'état inchangé.
             if (dragOrigin && dragOrigin.item === draggedItem && !dragCommitted && dragOrigin.parent.isConnected) {
-                dragOrigin.parent.insertBefore(draggedItem, dragOrigin.next);
+                // Ordre inverse du DOM d'origine : chaque `next` est déjà revenu à sa place.
+                const all = [{ item: draggedItem, parent: dragOrigin.parent, next: dragOrigin.next, rank: dragOrigin.rank }, ...dragOrigin.companions];
+                all.sort((x, y) => x.rank - y.rank).reverse().forEach((o) => {
+                    if (o.parent.isConnected) o.parent.insertBefore(o.item, o.next);
+                });
             }
+            dragOrigin?.companions.forEach((c) => c.item.classList.remove('drag-companion'));
             clearDropHighlights();
             draggedItem.classList.remove('dragging');
             dragOrigin = null;

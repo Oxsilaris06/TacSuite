@@ -559,7 +559,12 @@ test.describe('OI — Checklist fonctionnelle', () => {
     await expect(page.locator('.patracdvr-member-btn.batch-selected')).toHaveCount(2);
 
     const vehicle = page.locator('.patracdvr-vehicle-row[data-vehicle-name="VGRP"]');
-    await pool.locator('.patracdvr-member-btn[data-trigramme="GR1"]').dragTo(vehicle.locator('.patracdvr-members-container'), { timeout: 4000 });
+    const box = await vehicle.locator('.patracdvr-members-container').boundingBox();
+    await pool.locator('.patracdvr-member-btn[data-trigramme="GR1"]').hover();
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 8 });
+    await expect(vehicle.locator('.patracdvr-member-btn')).toHaveCount(2, { timeout: 1500 });
+    await page.mouse.up();
     await expect(vehicle.locator('.patracdvr-member-btn')).toHaveCount(2, { timeout: 1500 });
 
     await page.locator('#patracdvr_container').click({ position: { x: 2, y: 2 }, force: true });

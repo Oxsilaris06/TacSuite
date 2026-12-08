@@ -113,7 +113,7 @@ export function photoRoom(container: HTMLElement): number {
 // outils.js:121-134
 export function getDragAfterElement(container: HTMLElement, y: number): HTMLElement | undefined {
     // S'assurer de ne considérer que les éléments qui peuvent être déplacés
-    const draggableElements = [...container.querySelectorAll<HTMLElement>('.draggable:not(.dragging):not(.time-item)')];
+    const draggableElements = [...container.querySelectorAll<HTMLElement>('.draggable:not(.dragging):not(.drag-companion):not(.time-item)')];
     // outils.js:124,133 — l'accumulateur initial n'a pas de propriété
     // `element` (`.element` vaut alors `undefined`, cas « conteneur vide » /
     // « aucun élément plus proche ») : typé explicitement en optionnel pour

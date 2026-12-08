@@ -652,3 +652,31 @@ describe('PATRACDVR — glisser un membre de la sélection groupée déplace tou
         expect(opts.messageParts).toEqual(['Voulez-vous vraiment SUPPRIMER DÉFINITIVEMENT les membres ', { strong: 'AAA' }, ', ', { strong: 'BBB' }, ' de la session ?']);
     });
 });
+
+describe('PATRACDVR — pendant le glisser, la sélection suit à l’écran', () => {
+    it('au survol les autres sélectionnés suivent ; abandonné, chacun revient à sa place', async () => {
+        const { wireDropContainer } = await import('@oi/drag-drop.js');
+        window.initDocumentDragTransfer();
+        window.syncDomToStore = vi.fn();
+
+        const pool = document.createElement('div');
+        const a = makeMemberBtn('fol_a', 'India 2');
+        const x = makeMemberBtn('fol_x', 'India 2');
+        const b = makeMemberBtn('fol_b', 'India 2');
+        pool.append(a, x, b);
+        a.classList.add('batch-selected');
+        b.classList.add('batch-selected');
+        const target = document.createElement('div');
+        document.body.append(pool, target);
+        wireDropContainer(target);
+
+        a.dispatchEvent(makeDragEvent('dragstart', { dataTransfer: new FakeDataTransfer() as unknown as DataTransfer }));
+        a.classList.add('dragging');
+        target.dispatchEvent(makeDragEvent('dragover', { clientY: 10 }));
+        expect([...target.children].map((el) => el.id)).toEqual(['fol_a', 'fol_b']);
+
+        a.dispatchEvent(makeDragEvent('dragend'));
+        expect([...pool.children].map((el) => el.id)).toEqual(['fol_a', 'fol_x', 'fol_b']);
+        expect(target.children.length).toBe(0);
+    });
+});
