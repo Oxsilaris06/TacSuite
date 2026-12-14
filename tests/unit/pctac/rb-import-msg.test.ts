@@ -15,6 +15,11 @@ describe('Utils.oiImportSummaryParts (R10)', () => {
     expect(parts.join(', ')).toContain('1 photo(s) mise(s) à jour');
   });
 
+  it('annonce la carto de l\'OI et tait les intervenants à zéro', () => {
+    expect(Utils.oiImportSummaryParts({ advAdded: 1, advPhotos: 0, paxAdded: 0, cartoPins: 3, cartoShapes: 2 }))
+      .toEqual(['1 adversaire(s)', '3 épingle(s) de la carto', '2 dessin(s) de la carto']);
+  });
+
   it('garde le récapitulatif d\'origine sans galerie', () => {
     expect(Utils.oiImportSummaryParts({ advAdded: 2, advPhotos: 1, paxAdded: 3, gridImported: true }))
       .toEqual(['2 adversaire(s)', '1 photo(s)', '3 intervenant(s)', 'le carroyage']);

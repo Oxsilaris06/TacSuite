@@ -572,6 +572,10 @@ export interface ArchiveOiImportResult {
     paxSkipped: number;
     /** Carroyage de la carto OI repris dans le plan de la situation courante. */
     gridImported?: boolean | undefined;
+    /** Épingles de la carto OI posées ou remplacées dans le plan. */
+    cartoPins?: number | undefined;
+    /** Dessins de la carto OI posés ou remplacés dans le plan. */
+    cartoShapes?: number | undefined;
     /** Photos d'OI (hors photo principale des fiches) AJOUTÉES à la galerie. */
     galleryAdded?: number | undefined;
     /** Photos d'OI déjà présentes, Mises à jour au réimport (A6). */

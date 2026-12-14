@@ -43,6 +43,7 @@ import { safePinColor, safePinIcon } from '@pctac/planmap/pin-safe.js';
 import { recordTombstone } from '@pctac/tombstones.js';
 import { archiveSizeVerdict, zipEntrySizes } from '@shared/archive-limits.js';
 import { isTacticalGridSpec } from '@shared/tactical-grid.js';
+import { mergeOiCarto, oiPinToPlan, oiShapeToPlan } from '@pctac/oi-carto-import.js';
 import { PCTAC_MODES, SHARED_KEYS, currentModeId, persistModeId, scopedKey, type PctacModeId } from '@pctac/modes.js';
 import { findDuplicatePerson, normalizeDob } from '@pctac/fiche.js';
 import { mergePersonIntoExisting, syncMergedGallery, type MergeGallerySide } from '@pctac/fiche-merge.js';
@@ -151,8 +152,8 @@ interface OiData {
     patracdvr_unassigned?: OiPatracdvrMember[];
     /** Ordre des blocs ZMSPCP : numérote les anciennes photos « Baptême Terrain » par bloc. */
     zmspcp_blocks?: { id?: unknown }[];
-    /** Seul le carroyage est repris de la carto OI (`grid`, `@shared/tactical-grid`). */
-    cartography?: { grid?: unknown };
+    /** Carroyage, épingles et dessins de la carto OI. */
+    cartography?: { grid?: unknown; pins?: unknown; shapes?: unknown };
 }
 
 /** Normalise un nom/trigramme pour la déduplication (sans accents, casse, espaces). */
@@ -1287,12 +1288,14 @@ export const Archive: ArchiveContract = {
             (oi.dynamic_photos && typeof oi.dynamic_photos === 'object') ? oi.dynamic_photos : {};
 
         const oiGrid = isTacticalGridSpec(oi.cartography?.grid) ? oi.cartography.grid : null;
+        const cartoPinList = Array.isArray(oi.cartography?.pins) ? oi.cartography.pins.map(oiPinToPlan).filter((p) => p !== null) : [];
+        const cartoShapeList = Array.isArray(oi.cartography?.shapes) ? oi.cartography.shapes.map(oiShapeToPlan).filter((x) => x !== null) : [];
 
         // Le fichier est-il porteur de quelque chose d'exploitable ? Les photos
         // de `dynamic_photos` comptent autant que les fiches : un OI « photos
         // seules » doit pouvoir être importé (A6).
         const hasDynPhotos = Object.values(dynPhotos).some((e) => Array.isArray(e) && e.length > 0);
-        if (!adversaries.length && !oiGrid && !hasDynPhotos) {
+        if (!adversaries.length && !oiGrid && !hasDynPhotos && !cartoPinList.length && !cartoShapeList.length) {
             throw new Error('Aucun adversaire, membre PATRACDVR, photo ni carroyage trouvé dans ce fichier OI.');
         }
 
@@ -1579,6 +1582,17 @@ export const Archive: ArchiveContract = {
             } catch (e) { console.warn('[OI→PCTAC] carroyage non enregistré:', e); }
         }
 
+        // --- 4) Épingles et dessins de la carto OI → plan de la situation courante ---
+        if (cartoPinList.length) {
+            noteWrite(Storage.saveCollection(PINS_KEY, mergeOiCarto(Storage.loadCollection(PINS_KEY), cartoPinList as unknown as PctacCollectionItem[])), 'épingles de l\'OI non enregistrées (stockage plein)');
+        }
+        if (cartoShapeList.length) {
+            noteWrite(Storage.saveCollection(SHAPES_KEY, mergeOiCarto(Storage.loadCollection(SHAPES_KEY), cartoShapeList as unknown as PctacCollectionItem[])), 'dessins de l\'OI non enregistrés (stockage plein)');
+        }
+        if (cartoPinList.length || cartoShapeList.length) {
+            document.dispatchEvent(new CustomEvent('pctac:data', { detail: { key: cartoShapeList.length ? SHAPES_KEY : PINS_KEY } }));
+        }
+
         // R9 point 3 : ouvrir la fiche existante choisie pendant l'import.
         await flushPendingOpenFiche();
 
@@ -1589,7 +1603,7 @@ export const Archive: ArchiveContract = {
         return {
             ok: !writeFailed,
             ...(writeFailed ? { error: writeError } : {}),
-            advAdded, advPhotos, advSkipped: 0, advMerged, paxAdded, paxSkipped, gridImported, galleryAdded, galleryUpdated, galleryPreserved,
+            advAdded, advPhotos, advSkipped: 0, advMerged, paxAdded, paxSkipped, gridImported, cartoPins: cartoPinList.length, cartoShapes: cartoShapeList.length, galleryAdded, galleryUpdated, galleryPreserved,
         };
     },
 };

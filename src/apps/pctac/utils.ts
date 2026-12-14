@@ -192,6 +192,8 @@ export const Utils = {
         advPhotos: number;
         paxAdded: number;
         gridImported?: boolean | undefined;
+        cartoPins?: number | undefined;
+        cartoShapes?: number | undefined;
         galleryAdded?: number | undefined;
         galleryUpdated?: number | undefined;
         advMerged?: number | undefined;
@@ -199,9 +201,11 @@ export const Utils = {
     }): string[] {
         const parts = [`${res.advAdded} adversaire(s)`];
         if (res.advPhotos) parts.push(`${res.advPhotos} photo(s)`);
-        parts.push(`${res.paxAdded} intervenant(s)`);
+        if (res.paxAdded) parts.push(`${res.paxAdded} intervenant(s)`);
         if (res.advMerged) parts.push(`${res.advMerged} fiche(s) fusionnée(s)`);
         if (res.gridImported) parts.push('le carroyage');
+        if (res.cartoPins) parts.push(`${res.cartoPins} épingle(s) de la carto`);
+        if (res.cartoShapes) parts.push(`${res.cartoShapes} dessin(s) de la carto`);
         if (res.galleryAdded) parts.push(`${res.galleryAdded} photo(s) de l'OI`);
         if (res.galleryUpdated) parts.push(`${res.galleryUpdated} photo(s) mise(s) à jour`);
         // F12 : une photo modifiée au PC (légende, annotation) n'est pas écrasée

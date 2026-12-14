@@ -156,7 +156,7 @@ export function pctacTutoData(): TutoData {
           st('Sauvegarde automatique', "Il n'y a pas de bouton Enregistrer : chaque entrée, fiche, photo, point ou dessin est écrit aussitôt sur l'appareil, et reste disponible hors réseau.", null),
           st('Exporter une archive', "{{archive}} télécharge toute l'opération dans un seul fichier .pctac.zip (données, photos, traces). Le nom du fichier ne porte jamais de nom de personne.", '#exportJsonDockBtn', DOCK),
           st('Importer une archive', "{{unarchive}} restaure une archive .pctac.zip après confirmation. Elle remplace l'opération en cours ; les traces GPX, elles, sont fusionnées.", '#importJsonDockBtn', DOCK),
-          st("Importer depuis l'OI", "{{move_to_inbox}} reprend les adversaires (avec photo) et l'équipe du PATRACDVR depuis une archive .oi.zip de l'OI. Rien n'est écrasé : les doublons sont ignorés.", '#importOiDockBtn', DOCK),
+          st("Importer depuis l'OI", "{{move_to_inbox}} reprend les adversaires (avec photo), les photos et la carto (carroyage, épingles, dessins) depuis une archive .oi.zip de l'OI. Les fiches saisies au PC ne sont jamais écrasées ; un réimport remplace seulement ce qui vient de l'OI.", '#importOiDockBtn', DOCK),
           st('Générer le PDF', `{{picture_as_pdf}} crée le rapport de l'opération : complet en A4, ou synthèse en A3. Choisissez le thème clair pour imprimer, sombre pour projeter.`, '#previewPdfDockBtn', DOCK),
           st('Tout réinitialiser', "{{delete_forever}} ouvre « RESET COMPLET ». **Exporter l'archive puis effacer** sauvegarde d'abord et n'efface que si l'archive est enregistrée. **Effacer sans archive** supprime tout, définitivement.", '#resetDataDockBtn', DOCK),
         ],

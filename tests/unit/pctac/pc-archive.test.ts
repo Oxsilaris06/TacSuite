@@ -383,6 +383,37 @@ describe('importOiArchive — passerelle OI → PC-Tac (archive.js:279-456)', ()
     expect(JSON.parse(localStorage.getItem('pcTacPlanOverlays') ?? '{}').gridOn).toBe(true);
   });
 
+  it("reprend les épingles et les dessins de la carto OI dans le plan, sans doublon au réimport", async () => {
+    Storage.saveCollection('pcTacPlanPins', [{ id: 'terrain1', lng: 2, lat: 47, label: 'Terrain' }]);
+    const cartography = {
+      pins: [
+        { id: 'p1', kind: 'rassemblement', label: 'PR', memberTri: null, fonction: null, icon: null, color: '#ff0000', lng: 2.1, lat: 47.1 },
+        { id: 'p2', kind: 'generic', label: 'Porte', memberTri: null, fonction: null, icon: 'door_front', color: 'javascript:x', lng: 2.2, lat: 47.2 },
+        { id: 'bad', kind: 'generic', label: 'Hors carte', lng: 'x', lat: 47 },
+      ],
+      shapes: [
+        { id: 's1', type: 'line', color: '#00ff00', coords: [[2, 47], [2.1, 47.1]], text: 'Axe' },
+        { id: 's2', type: 'circle', color: '#0000ff', coords: [], center: [2, 47], edge: [2.01, 47] },
+        { id: 's3', type: 'polygone-inconnu', color: '#000000', coords: [[2, 47]] },
+      ],
+    };
+    const file = await buildOiZip({ oiData: { cartography } });
+    const first = await Archive.importOiArchive(file);
+    expect(first.ok).toBe(true);
+    expect(first.cartoPins).toBe(2);
+    expect(first.cartoShapes).toBe(2);
+
+    await Archive.importOiArchive(await buildOiZip({ oiData: { cartography } }));
+    const pins = Storage.loadCollection('pcTacPlanPins');
+    const shapes = Storage.loadCollection('pcTacPlanShapes');
+    expect(pins.map((p) => p.id)).toEqual(['terrain1', 'oi_p1', 'oi_p2']);
+    expect(shapes.map((s) => s.id)).toEqual(['oi_s1', 'oi_s2']);
+    expect(pins[1]).toMatchObject({ label: 'PR', color: '#ff0000', lng: 2.1, lat: 47.1 });
+    expect(pins[2]?.icon).toBe('door_front');
+    expect(pins[2]?.color).not.toBe('javascript:x');
+    expect(shapes[1]).toMatchObject({ type: 'circle', center: [2, 47], edge: [2.01, 47] });
+  });
+
   it("carroyage OI corrompu : ignoré, jamais écrit", async () => {
     const file = await buildOiZip({ oiData: { adversaries: [{ id: 'a', nom_adversaire: 'X' }], cartography: { grid: { cols: 0 } } } });
     const result = await Archive.importOiArchive(file);
