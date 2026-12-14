@@ -114,3 +114,32 @@ describe('toggleFullscreen sans API Fullscreen (iPhone)', () => {
         expect(el.classList.contains('tac-pseudo-fullscreen')).toBe(false);
     });
 });
+
+describe('plein écran limité', () => {
+    it('remplit seulement le panneau donné, sans plein écran système', async () => {
+        const { toggleFullscreen, fullscreenElement } = await import('@shared/fullscreen.js');
+        const pane = document.createElement('div'), map = document.createElement('div');
+        pane.appendChild(map); document.body.appendChild(pane);
+        const req = vi.fn(); (map as unknown as { requestFullscreen: unknown }).requestFullscreen = req;
+        await toggleFullscreen(map, { within: pane });
+        expect(req).not.toHaveBeenCalled();
+        expect(fullscreenElement()).toBe(map);
+        expect(pane.classList.contains('tac-pane-fullscreen-host')).toBe(true);
+        await toggleFullscreen(map, { within: pane });
+        expect(fullscreenElement()).toBeNull();
+        expect(pane.classList.contains('tac-pane-fullscreen-host')).toBe(false);
+        pane.remove();
+    });
+
+    it('remplit la fenêtre sans plein écran système quand inPage est demandé', async () => {
+        const { toggleFullscreen, fullscreenElement } = await import('@shared/fullscreen.js');
+        const map = document.createElement('div'); document.body.appendChild(map);
+        const req = vi.fn(); (map as unknown as { requestFullscreen: unknown }).requestFullscreen = req;
+        await toggleFullscreen(map, { inPage: true });
+        expect(req).not.toHaveBeenCalled();
+        expect(fullscreenElement()).toBe(map);
+        await toggleFullscreen(map);
+        expect(fullscreenElement()).toBeNull();
+        map.remove();
+    });
+});

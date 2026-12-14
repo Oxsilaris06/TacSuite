@@ -11,6 +11,8 @@
 const PSEUDO_CLASS = 'tac-pseudo-fullscreen';
 const OPEN_CLASS = 'tac-pseudo-fullscreen-open';
 const STYLE_ID = 'tac-pseudo-fullscreen-styles';
+const PANE_CLASS = 'tac-pane-fullscreen';
+const PANE_HOST_CLASS = 'tac-pane-fullscreen-host';
 
 /** Émis sur `document` quand le repli entre ou sort. */
 export const FULLSCREEN_CHANGE_EVENT = 'tac-fullscreenchange';
@@ -24,7 +26,7 @@ type WebkitElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<voi
 /** Élément en plein écran, natif ou repli ; `null` sinon. */
 export function fullscreenElement(): Element | null {
     const doc = document as WebkitDocument;
-    return doc.fullscreenElement || doc.webkitFullscreenElement || document.querySelector(`.${PSEUDO_CLASS}`);
+    return doc.fullscreenElement || doc.webkitFullscreenElement || document.querySelector(`.${PSEUDO_CLASS}, .${PANE_CLASS}`);
 }
 
 function injectStyles(): void {
@@ -45,6 +47,18 @@ function injectStyles(): void {
   background: #000;
 }
 html.${OPEN_CLASS}, html.${OPEN_CLASS} body { overflow: hidden !important; }
+.${PANE_HOST_CLASS} { position: relative !important; }
+.${PANE_CLASS} {
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  z-index: 1000 !important;
+  background: #000;
+}
 html.${OPEN_CLASS} :has(.${PSEUDO_CLASS}) {
   animation: none !important;
   transform: none !important;
@@ -65,19 +79,37 @@ function setPseudo(container: HTMLElement, on: boolean): void {
     document.dispatchEvent(new Event(FULLSCREEN_CHANGE_EVENT));
 }
 
+function setPane(container: HTMLElement, host: HTMLElement | null): void {
+    if (host) injectStyles();
+    document.querySelectorAll(`.${PANE_HOST_CLASS}`).forEach((h) => h.classList.remove(PANE_HOST_CLASS));
+    host?.classList.add(PANE_HOST_CLASS);
+    container.classList.toggle(PANE_CLASS, !!host);
+    document.dispatchEvent(new Event(FULLSCREEN_CHANGE_EVENT));
+}
+
+export interface FullscreenOptions {
+    /** Remplir seulement cet élément (panneau d'écran scindé). */
+    within?: HTMLElement | null | undefined;
+    /** Remplir la fenêtre sans plein écran système (onglet scindé du navigateur). */
+    inPage?: boolean | undefined;
+}
+
 /** Sort du plein écran, natif ou repli ; sans effet hors plein écran. */
 export async function exitFullscreen(): Promise<void> {
     const current = fullscreenElement();
     if (!current) return;
     if (current.classList.contains(PSEUDO_CLASS)) { setPseudo(current as HTMLElement, false); return; }
+    if (current.classList.contains(PANE_CLASS)) { setPane(current as HTMLElement, null); return; }
     const doc = document as WebkitDocument;
     const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
     if (exit) { try { await exit.call(doc); } catch { /* déjà sorti */ } }
 }
 
 /** Bascule `container` en plein écran (natif si possible, repli sinon), ou en sort. */
-export async function toggleFullscreen(container: HTMLElement): Promise<void> {
+export async function toggleFullscreen(container: HTMLElement, opts: FullscreenOptions = {}): Promise<void> {
     if (fullscreenElement()) { await exitFullscreen(); return; }
+    if (opts.within) { setPane(container, opts.within); return; }
+    if (opts.inPage) { setPseudo(container, true); return; }
     const el = container as WebkitElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (req) {
