@@ -61,6 +61,7 @@ import type { GeoJSONSource } from 'maplibre-gl';
 
 import { ZONE_FILL_LEVELS, coordAt, polygonAreaM2, shapeCoords, zoneFillOpacity } from './geo.js';
 import { scopedKey } from '@pctac/modes.js';
+import { visibleCarto } from '@pctac/oi-carto-import.js';
 import type { PlanMapInternal, PlanShape } from './types.js';
 
 export const ShapesRenderMethods = {
@@ -72,7 +73,7 @@ export const ShapesRenderMethods = {
         // `this.map &&` de l'original devient inutile — cf. en-tête de fichier.
         const src = map.getSource<GeoJSONSource>('plan-shapes-src');
         if (!src) return;
-        const list = this._loadShapes();
+        const list = visibleCarto(this._loadShapes());
         const features: GeoJSON.Feature[] = [];
         // Retours terrain 2026-10-02 : les zones (rectangle, cercle) sont un ARRIÈRE-PLAN.
         // Écrites AVANT tout le reste de la source, elles sont rendues dessous ; entre

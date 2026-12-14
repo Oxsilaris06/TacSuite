@@ -56,6 +56,8 @@ import { COORDS_NOT_READ, looksLikeCoordinates, parseCoordinateInput } from '@sh
 import { placeSearchMarker } from '@shared/search-marker.js';
 import { geocodeAddress, type GeocodeHit } from './search.js';
 import type { PlanMapInternal } from './types.js';
+import { isOiHidden, setOiHidden } from '@pctac/oi-carto-import.js';
+import { toast } from '@shared/feedback.js';
 
 /** Ferme le tiroir « Plus » (#plan_more_tools) s'il est ouvert. Fonction de
  *  module (pas de `this`) : appelée à la fois depuis `_bindUi` (clic extérieur,
@@ -278,6 +280,18 @@ export const ChromeMethods = {
 
         const contoursBtn = document.getElementById('plan_btn_contours');
         if (contoursBtn) contoursBtn.onclick = () => this._toggleContours();
+
+        const oiBtn = document.getElementById('plan_btn_oi');
+        if (oiBtn) {
+            oiBtn.classList.toggle('active', !isOiHidden());
+            oiBtn.onclick = () => {
+                setOiHidden(!isOiHidden());
+                oiBtn.classList.toggle('active', !isOiHidden());
+                this._renderPins();
+                this._renderShapes();
+                toast(isOiHidden() ? 'Calque OI masqué' : 'Calque OI affiché', { kind: 'info' });
+            };
+        }
 
         // Téléchargement carte d'une zone d'opération (AOI) hors-ligne (CONTRAT C4).
         const aoiBtn = document.getElementById('plan_btn_aoi');

@@ -100,3 +100,19 @@ export function mergeOiCarto<T extends { id: string }>(current: readonly T[], in
     const ids = new Set(incoming.map((x) => x.id));
     return [...current.filter((x) => !ids.has(x.id)), ...incoming];
 }
+
+const OI_HIDDEN_KEY = 'pcTacOiLayerHidden';
+
+/** Calque « OI » masqué sur le plan (choix retenu par le navigateur). */
+export function isOiHidden(): boolean {
+    try { return localStorage.getItem(OI_HIDDEN_KEY) === '1'; } catch { return false; }
+}
+
+export function setOiHidden(hidden: boolean): void {
+    try { localStorage.setItem(OI_HIDDEN_KEY, hidden ? '1' : '0'); } catch { /* choix non retenu, sans effet sur les données */ }
+}
+
+/** Éléments à dessiner : ceux de l'OI disparaissent quand le calque est masqué. */
+export function visibleCarto<T extends { id: string }>(list: readonly T[]): T[] {
+    return isOiHidden() ? list.filter((x) => !x.id.startsWith(OI_CARTO_ID_PREFIX)) : [...list];
+}

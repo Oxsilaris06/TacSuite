@@ -44,6 +44,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, LngLat, MapMouseEvent } from 'maplibre-gl';
 
 import { Storage } from '@pctac/storage.js';
+import { visibleCarto } from '@pctac/oi-carto-import.js';
 import { ADVERSARIES_KEY, FRIENDS_KEY, HOSTAGES_KEY } from '@pctac/config.js';
 import { confirmDialog, toast, undoableToast } from '@shared/feedback.js';
 import { attachPinGestures } from '@shared/pin-gestures.js';
@@ -576,7 +577,7 @@ export const PinsMethods = {
         // invalidé par les appels de méthode qui suivent).
         const pinMarkers = this._pinMarkers;
 
-        const pins = this._loadPins();
+        const pins = visibleCarto(this._loadPins());
         const seen = new Set<string>();
 
         for (const pin of pins) {

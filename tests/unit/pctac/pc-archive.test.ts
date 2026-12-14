@@ -674,3 +674,16 @@ describe('import en remplacement — écriture des photos en échec (audit du 15
     expect(fiches.map((f) => f.id)).toEqual(['a1']);
   });
 });
+
+describe('calque OI masquable', () => {
+    it('cache les éléments OI quand le calque est masqué, et retient le choix', async () => {
+        const { visibleCarto, isOiHidden, setOiHidden } = await import('@pctac/oi-carto-import.js');
+        const list = [{ id: 'oi_p1' }, { id: 'pc_1' }];
+        setOiHidden(false);
+        expect(visibleCarto(list)).toHaveLength(2);
+        setOiHidden(true);
+        expect(isOiHidden()).toBe(true);
+        expect(visibleCarto(list)).toEqual([{ id: 'pc_1' }]);
+        setOiHidden(false);
+    });
+});
