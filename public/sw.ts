@@ -34,6 +34,7 @@ import {
     SW_PROTOCOL_CACHE,
     SW_PROTOCOL_MARK_URL,
     isTileRequest,
+    tileFetchPlugin,
     shouldSkipWaitingOnInstall,
     serveFromNetwork,
     NAV_NETWORK_TIMEOUT_MS,
@@ -60,6 +61,7 @@ registerRoute(
     new CacheFirst({
         cacheName: 'tacsuite-map-tiles',
         plugins: [
+            tileFetchPlugin,
             new ExpirationPlugin({
                 maxEntries: 2000,
                 maxAgeSeconds: 60 * 60 * 24 * 30, // 30 jours

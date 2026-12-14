@@ -96,3 +96,21 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
         );
     });
 }
+
+function detachedTileRequest(request: Request): Request {
+    return new Request(request.url, { mode: 'cors', credentials: 'omit' });
+}
+
+/**
+ * Greffon Workbox des tuiles. La requête de la page porte le signal
+ * d'annulation de MapLibre (tuiles abandonnées au zoom) : Firefox fait alors
+ * échouer le fetch du service worker et la tuile n'est ni servie ni cachée.
+ * On refait la requête sans ce signal, et on retente une fois le réseau si la
+ * stratégie échoue malgré tout.
+ */
+export const tileFetchPlugin = {
+    requestWillFetch: async ({ request }: { request: Request }): Promise<Request> => detachedTileRequest(request),
+    handlerDidError: async ({ request }: { request: Request }): Promise<Response | undefined> => {
+        try { return await fetch(detachedTileRequest(request)); } catch { return undefined; }
+    },
+};

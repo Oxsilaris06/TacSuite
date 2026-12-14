@@ -6,7 +6,7 @@
  * teste la fonction pure `isTileRequest` sans exécuter le service worker.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { OI_CARTO_RASTER_STYLE } from '@oi/carto/constants.js';
 import { RASTER_STYLE } from '@pctac/planmap/constants.js';
@@ -94,5 +94,27 @@ describe('serveFromNetwork — navigation (revue du 25/09, A13)', () => {
         expect(serveFromNetwork(500)).toBe(false);
         expect(serveFromNetwork(502)).toBe(false);
         expect(serveFromNetwork(503)).toBe(false);
+    });
+});
+
+describe('tuiles détachées de l\'annulation de la page', () => {
+    it('refait la requête sans le signal de la page, en CORS sans cookie', async () => {
+        const { tileFetchPlugin } = await import('@shared/sw-routes.js');
+        const ctrl = new AbortController(); ctrl.abort();
+        const req = new Request('https://server.arcgisonline.com/t/1/2/3', { signal: ctrl.signal });
+        const out = await tileFetchPlugin.requestWillFetch({ request: req });
+        expect(out.url).toBe(req.url);
+        expect(out.signal.aborted).toBe(false);
+        expect(out.credentials).toBe('omit');
+    });
+
+    it('retente une fois le réseau quand la stratégie échoue', async () => {
+        const { tileFetchPlugin } = await import('@shared/sw-routes.js');
+        const ok = new Response('img', { status: 200 });
+        const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok);
+        expect(await tileFetchPlugin.handlerDidError({ request: new Request('https://data.geopf.fr/tms/1/2/3.jpeg') })).toBe(ok);
+        spy.mockRejectedValueOnce(new TypeError('NetworkError'));
+        expect(await tileFetchPlugin.handlerDidError({ request: new Request('https://data.geopf.fr/tms/1/2/3.jpeg') })).toBeUndefined();
+        spy.mockRestore();
     });
 });
