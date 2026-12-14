@@ -101,7 +101,6 @@ import { resetWithArchive } from '@pctac/reset-flow.js';
 import { GPX_INDEX_KEY, PINS_KEY } from '@pctac/planmap/constants.js';
 import { currentMode, scopedKey } from '@pctac/modes.js';
 import { initImportScopeModal } from '@pctac/import-scope.js';
-import { wireTchapSplitLink } from '@pctac/tchap-split.js';
 import { initSplitView } from '@pctac/split-view.js';
 import { initTabSync } from '@pctac/tab-sync.js';
 import { initTabSyncViews } from '@pctac/tab-sync-views.js';
@@ -148,7 +147,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Liste des categories d'import, construite depuis IMPORT_CATEGORIES : ses
     // libelles dependant de la situation sont ensuite pris en charge par applyLexicon().
     initImportScopeModal();
-    wireTchapSplitLink();
     renderCollectionModeBlocks();
     onModeChange(() => {
         renderCollectionModeBlocks();
