@@ -32,12 +32,15 @@ import { extractRoomPhotos, importTchapPhoto, type MessagesPage } from '@pctac/t
 import { Storage } from '@pctac/storage.js';
 import { ImageStore } from '@pctac/image-store.js';
 import { PHOTOS_KEY } from '@pctac/config.js';
+import { cellOf, compareCellules, fonctionList, primaryFonction, toggleFonction } from '@pctac/tl-roles.js';
+import { roleIcon, roleIconHtml } from '@oi/role-icon.js';
 
 /* ─── types internes ────────────────────────────────────────────────────── */
 
 /** Affectation (fonction tactique) d'un sender, indexée par id Matrix (`@user:domain`). */
 interface TlAssign {
   fonction?: string | null | undefined;
+  cellule?: string | null | undefined;
 }
 
 /** Session ProConnect persistée (device-code + refresh token). */
@@ -110,6 +113,7 @@ interface TlPersistedRec {
   trail?: Array<[number, number]> | undefined;
   trailTs?: number[] | undefined;
   fonction?: string | null | undefined;
+  cellule?: string | null | undefined;
   name?: string | null | undefined;
   room?: string | null | undefined;
   savedAt: number;
@@ -240,9 +244,6 @@ const FUNCTION_ICONS: Record<string, string> = {
   Medic: 'medical_services', Pompier: 'local_fire_department', Sans: 'person_pin_circle',
 };
 let FONCTIONS = ['Chef inter', 'Chef dispo', 'Chef Oscar', 'Négociateur', 'PC', 'Cyno', 'Inter', 'Effrac', 'AO', 'Medic', 'Pompier', 'Sans'];
-// CELLULES conservé pour fidélité comportementale (chargé depuis members_config.json,
-// pas encore consommé par le rendu — comme l'original, `noUnusedLocals` exige l'usage :
-// on la référence via une exportation interne factice évitée en la laissant assignable.
 let CELLULES = ['AO1', 'AO2', 'AO3', 'AO4', 'AO5', 'AO6', 'AO7', 'AO8', 'India 1', 'India 2', 'India 3', 'India 4', 'India 5', 'Effrac', 'Sans'];
 
 /* ─── état module ───────────────────────────────────────────────────────── */
@@ -427,6 +428,7 @@ function persistState(sender: string, m: { lat: number; lng: number; ts?: number
     trail: Array.isArray(m.trail) ? m.trail.slice(-TRAIL_MAX) : undefined,
     trailTs: Array.isArray(m.trailTs) ? m.trailTs.slice(-TRAIL_MAX) : undefined,
     fonction: (cfg.assign[sender] || {}).fonction || null,
+    cellule: (cfg.assign[sender] || {}).cellule || null,
     name: names.get(sender) || null,
     room: cfg.room || null,
     savedAt: Date.now(),
@@ -602,6 +604,8 @@ function computeState(m: TlMember, now: number): TlState {
   return 'idle';
 }
 function fnIcon(fonction: string | null | undefined): string { return (fonction && FUNCTION_ICONS[fonction]) || DEFAULT_ICON; }
+function markerGlyph(a: TlAssign): string { return roleIcon(a.fonction || '', a.cellule || '')?.glyph ?? fnIcon(primaryFonction(a.fonction)); }
+function fnTag(a: TlAssign): string { const f = primaryFonction(a.fonction); return f ? `[${f.toUpperCase()}] ` : ''; }
 /** « perdu depuis N min » — N en minutes pleines, au moins 1. */
 export function lostSinceLabel(ageMs: number): string {
   const min = Math.max(1, Math.floor(ageMs / 60000));
@@ -616,7 +620,7 @@ function applyVisual(sender: string, m: TlMember | undefined): void {
   if (!m || !m.iconEl) return;
   const a = cfg.assign[sender] || {};
   const name = names.get(sender) || sender.replace(/^@/, '').split(':')[0];
-  const tag = a.fonction && a.fonction !== 'Sans' ? `[${a.fonction.toUpperCase()}] ` : '';
+  const tag = fnTag(a);
   // État 'stale' : marqueur réhydraté du disque (avant 1ère trame live).
   // Gris + âge depuis la dernière position connue ; jamais pulsé.
   if (m.stale) {
@@ -624,7 +628,7 @@ function applyVisual(sender: string, m: TlMember | undefined): void {
     const color = STATE_COLORS.stale;
     const age = Date.now() - (m.ts || Date.now());
     m.iconEl.style.color = color; m.iconEl.style.opacity = '0.6';
-    m.glyphEl.textContent = fnIcon(a.fonction);
+    m.glyphEl.textContent = markerGlyph(a);
     m.iconEl.classList.remove('pulse');
     m.labelEl.textContent = `${tag}${name} · ${fmtAge(age)}`;
     m.labelEl.style.borderLeftColor = color;
@@ -633,7 +637,7 @@ function applyVisual(sender: string, m: TlMember | undefined): void {
   }
   const st = computeState(m, Date.now()); m.state = st;
   const color = STATE_COLORS[st] || STATE_COLORS.expiring;
-  m.glyphEl.textContent = fnIcon(a.fonction);
+  m.glyphEl.textContent = markerGlyph(a);
   m.iconEl.classList.toggle('pulse', st === 'moving' || st === 'expiring');
   if (st === 'lost') {
     // Décision 35 : l'opérateur perdu RESTE sur la carte, grisé et daté,
@@ -783,7 +787,11 @@ function rehydrateMarker(sender: string, rec: TlPersistedRec | undefined): boole
   };
   members.set(sender, m);
   if (rec.name) names.set(sender, rec.name);
-  if (rec.fonction) { const a = cfg.assign[sender] = cfg.assign[sender] || {}; if (!a.fonction) a.fonction = rec.fonction; }
+  if (rec.fonction || rec.cellule) {
+    const a = cfg.assign[sender] = cfg.assign[sender] || {};
+    if (!a.fonction && rec.fonction) a.fonction = rec.fonction;
+    if (!a.cellule && rec.cellule) a.cellule = rec.cellule;
+  }
   applyVisual(sender, m);
   return true;
 }
@@ -886,11 +894,10 @@ function optionTags(list: string[], sel: string | null | undefined): string {
   return `<option value=""${sel ? '' : ' selected'}>—</option>` + list.map((v) => `<option value="${v}"${v === sel ? ' selected' : ''}>${v}</option>`).join('');
 }
 /* ─── liste opérateurs : tableau d'ordre de bataille (accordéon) ────────────
- * Regroupement par fonction (défaut) ou cellule, sections repliables, jauge d'état. */
+ * Regroupement par cellule (PATRACDVR), sections repliables, jauge d'état. */
 const collapsed = new Set<string>(); // sections repliées : clé "groupe"
 let batchMode = false; // mode lot (affectation multiple)
 const batchSel = new Set<string>(); // opérateurs sélectionnés en mode lot
-const FONCTION_RANK: Record<string, number> = { 'Chef inter': 0, 'Chef dispo': 1, 'Chef Oscar': 2, 'Négociateur': 3, PC: 4, Inter: 5, AO: 6, Effrac: 7, Cyno: 8, Medic: 9, Pompier: 10, Sans: 98 };
 const GAUGE_ORDER: TlState[] = ['moving', 'new', 'idle', 'expiring'];
 
 function escapeHtml(s: string): string {
@@ -920,32 +927,33 @@ function renderOps(force?: boolean): void {
   if (!force) {
     const ae = document.activeElement;
     if (ae && ae.tagName === 'SELECT' && box.contains(ae)) { scheduleRenderOps(); return; }
+    if (box.querySelector('details.tl-op-fns[open]')) { scheduleRenderOps(); return; }
   }
   const cnt = $('tl_count'); if (cnt) cnt.textContent = members.size ? `${members.size} opérateur(s)` : '—';
+  const badge = $('tl_badge'); if (badge) badge.textContent = members.size ? String(members.size) : '';
   if (!members.size) { box.innerHTML = '<div class="tl-empty">Aucun opérateur connecté.</div>'; return; }
 
   const now = Date.now();
 
-  // Regroupement par FONCTION
   const groups = new Map<string, Array<[string, TlMember]>>();
   for (const [s, m] of members) {
-    const key = (cfg.assign[s] || {}).fonction || 'Sans';
+    const key = cellOf(cfg.assign[s]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)?.push([s, m]);
   }
-  // Tri par priorité tactique
-  const keys = [...groups.keys()].sort((x, y) => ((FONCTION_RANK[x] ?? 50) - (FONCTION_RANK[y] ?? 50)) || x.localeCompare(y, 'fr'));
+  const keys = [...groups.keys()].sort(compareCellules);
 
   // Bandeau : compteurs d'état globaux
   const glob = stateCounts([...members]);
   const pill = (st: TlState, label: string): string => glob[st] ? `<span title="${label}"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${STATE_COLORS[st]};vertical-align:middle"></i> <b>${glob[st]}</b></span>` : '';
   let html = '<div class="tl-ops-bar">'
-    + `<button type="button" class="tl-batch-toggle${batchMode ? ' active' : ''}" title="Mode lot : affecter une fonction à plusieurs opérateurs">Lot</button>`
+    + `<button type="button" class="tl-batch-toggle${batchMode ? ' active' : ''}" title="Mode lot : affecter une cellule ou une fonction à plusieurs opérateurs">Lot</button>`
     + `<span class="tl-ops-states">${pill('new', 'Nouveau')}${pill('moving', 'En mouvement')}${pill('idle', 'Immobile')}${pill('expiring', 'Déco imminente')}${pill('lost', 'Perdu')}</span></div>`;
   if (batchMode) {
     html += '<div class="tl-batch-bar">'
       + '<button type="button" class="tl-batch-all" title="Tout sélectionner / désélectionner">Tout</button>'
-      + `<select class="tl-batch-fn" title="Fonction à affecter aux sélectionnés">${optionTags(FONCTIONS, null)}</select>`
+      + `<select class="tl-batch-cell" title="Cellule à affecter aux sélectionnés (— = inchangée)">${optionTags(CELLULES, null)}</select>`
+      + `<select class="tl-batch-fn" title="Fonction à ajouter aux sélectionnés (— = inchangée)">${optionTags(FONCTIONS, null)}</select>`
       + `<button type="button" class="tl-batch-apply">Affecter (<span class="tl-batch-n">${batchSel.size}</span>)</button>`
       + '</div>';
   }
@@ -956,7 +964,7 @@ function renderOps(force?: boolean): void {
     html += `<div class="tl-grp ${isCol ? 'collapsed' : ''}">`
       + `<div class="tl-grp-head" data-g="${encodeURIComponent(key)}">`
       + `<span class="tl-grp-caret">${isCol ? '▶' : '▼'}</span>`
-      + `<span class="material-symbols-outlined tl-grp-icon">${fnIcon(key)}</span>`
+      + `<span class="material-symbols-outlined tl-grp-icon">${roleIcon('', key)?.glyph ?? 'groups'}</span>`
       + `<span class="tl-grp-name">${escapeHtml(key)}</span>`
       + `<span class="tl-grp-count">${list.length}</span>`
       + gaugeHtml(stateCounts(list))
@@ -966,23 +974,30 @@ function renderOps(force?: boolean): void {
       const a = cfg.assign[s] || {};
       const name = names.get(s) || s.replace(/^@/, '').split(':')[0];
       const color = STATE_COLORS[m.state ?? 'idle'] || 'var(--text-muted)';
-      const tag = a.fonction && a.fonction !== 'Sans' ? `[${a.fonction.toUpperCase()}] ` : '';
+      const fns = fonctionList(a.fonction);
       const checked = batchSel.has(s);
       const lead = batchMode ? `<input type="checkbox" class="tl-op-check"${checked ? ' checked' : ''}>` : '';
-      const fnCtrl = batchMode ? '' : `<select class="tl-op-fn" title="Fonction">${optionTags(FONCTIONS, a.fonction)}</select>`;
       html += `<div class="tl-op${batchMode && checked ? ' selected' : ''}" data-s="${encodeURIComponent(s)}">`
         + lead
         + `<span class="tl-op-dot${m.state === 'moving' ? ' moving' : ''}" style="background:${color}"></span>`
-        + `<span class="tl-op-name" title="${escapeHtml(name ?? '')}">${escapeHtml(tag + (name ?? ''))}</span>`
+        + roleIconHtml(a.fonction || '', a.cellule || '')
+        + `<span class="tl-op-name" title="${escapeHtml([name ?? '', ...fns].join(' · '))}">${escapeHtml(name ?? '')}</span>`
         + `<span class="tl-op-age">${fmtAge(now - (m.ts || now))}</span>`
-        + fnCtrl
         + `<button type="button" class="tl-op-follow ${followed === s ? 'on' : ''}" title="Suivre (centrage live)" aria-label="Suivre cet opérateur (centrage live)">${followed === s ? '◉' : '◎'}</button>`
         + (m.state === 'lost' ? '<button type="button" class="tl-op-remove" title="Retirer de la carte" aria-label="Retirer cet opérateur de la carte">Retirer</button>' : '')
+        + (batchMode ? '' : roleEditorHtml(a, fns))
         + '</div>';
     }
     html += '</div></div>';
   }
   box.innerHTML = html;
+}
+function roleEditorHtml(a: TlAssign, fns: string[]): string {
+  const checks = FONCTIONS.filter((f) => f !== 'Sans').map((f) => `<label><input type="checkbox" class="tl-op-fn-check" value="${escapeHtml(f)}"${fns.includes(f) ? ' checked' : ''}> ${escapeHtml(f)}</label>`).join('');
+  return '<div class="tl-op-role">'
+    + `<select class="tl-op-cell" title="Cellule" aria-label="Cellule">${optionTags(CELLULES, a.cellule)}</select>`
+    + `<details class="tl-op-fns"><summary title="Fonctions">${escapeHtml(fns.join(', ') || 'Fonctions')}</summary><div class="tl-op-fns-list">${checks}</div></details>`
+    + '</div>';
 }
 function onOpsChange(e: Event): void {
   const target = e.target;
@@ -999,20 +1014,26 @@ function onOpsChange(e: Event): void {
   }
   // Affectation individuelle de fonction
   const row = target.closest<HTMLElement>('.tl-op'); if (!row) return;
-  if (!target.classList.contains('tl-op-fn')) return;
+  const isCell = target instanceof HTMLSelectElement && target.classList.contains('tl-op-cell');
+  const isFn = target instanceof HTMLInputElement && target.classList.contains('tl-op-fn-check');
+  if (!isCell && !isFn) return;
   const s = decodeURIComponent(row.dataset.s ?? '');
   const a = cfg.assign[s] = cfg.assign[s] || {};
-  const value = target instanceof HTMLSelectElement ? target.value : '';
-  a.fonction = value || null;
+  if (isCell) a.cellule = target.value || null;
+  else a.fonction = toggleFonction(a.fonction, target.value);
   persist();
   const m = members.get(s); if (m) applyVisual(s, m);
+  if (isFn) {
+    const sum = row.querySelector('.tl-op-fns summary'); if (sum) sum.textContent = fonctionList(a.fonction).join(', ') || 'Fonctions';
+    return;
+  }
   renderOps(true);
 }
 function fitGroup(key: string): void {
   const map = getMap(); if (!map) return;
   const pts: Array<[number, number]> = [];
   for (const [s, m] of members) {
-    if (((cfg.assign[s] || {}).fonction || 'Sans') === key && Number.isFinite(m.lng) && Number.isFinite(m.lat)) pts.push([m.lng, m.lat]);
+    if (cellOf(cfg.assign[s]) === key &&Number.isFinite(m.lng) && Number.isFinite(m.lat)) pts.push([m.lng, m.lat]);
   }
   if (!pts.length) return;
   const first = pts[0];
@@ -1037,11 +1058,17 @@ function onOpsClick(e: Event): void {
   // Lot : affecter la fonction choisie à tous les sélectionnés
   if (target.closest('.tl-batch-apply')) {
     if (!batchSel.size) { jlog('aucun opérateur sélectionné', 'var(--text-muted)'); return; }
-    const sel = document.querySelector<HTMLSelectElement>('.tl-batch-fn');
-    const value = sel ? (sel.value || null) : null;
-    for (const s of batchSel) { const a = cfg.assign[s] = cfg.assign[s] || {}; a.fonction = value; const m = members.get(s); if (m) applyVisual(s, m); }
+    const cell = document.querySelector<HTMLSelectElement>('.tl-batch-cell')?.value || null;
+    const fn = document.querySelector<HTMLSelectElement>('.tl-batch-fn')?.value || null;
+    if (!cell && !fn) { jlog('choisis une cellule ou une fonction', 'var(--text-muted)'); return; }
+    for (const s of batchSel) {
+      const a = cfg.assign[s] = cfg.assign[s] || {};
+      if (cell) a.cellule = cell;
+      if (fn && !fonctionList(a.fonction).includes(fn)) a.fonction = toggleFonction(a.fonction, fn);
+      const m = members.get(s); if (m) applyVisual(s, m);
+    }
     persist();
-    jlog(`fonction « ${value || '—'} » affectée à ${batchSel.size} opérateur(s)`, 'var(--inter-blue)');
+    jlog(`${[cell, fn].filter(Boolean).join(' + ')} affecté à ${batchSel.size} opérateur(s)`, 'var(--inter-blue)');
     batchSel.clear();
     renderOps(true); return;
   }
@@ -1515,7 +1542,12 @@ function wireUI(): void {
   const tokenInput = $('tl_token'); if (tokenInput instanceof HTMLInputElement) tokenInput.value = cfg.token || '';
   const roomInput = $('tl_room'); if (roomInput instanceof HTMLInputElement) roomInput.value = cfg.room || '';
   const clientIdInput = $('tl_clientid'); if (clientIdInput instanceof HTMLInputElement) clientIdInput.value = cfg.clientId || '';
-  $('tl_toggle')?.addEventListener('click', () => { const p = $('tl_panel'); if (p) p.style.display = p.style.display === 'none' ? 'block' : 'none'; });
+  const showPanel = (open: boolean): void => {
+    const p = $('tl_panel'); if (p) p.style.display = open ? 'block' : 'none';
+    $('tl_toggle')?.setAttribute('aria-expanded', String(open));
+  };
+  $('tl_toggle')?.addEventListener('click', () => showPanel($('tl_panel')?.style.display === 'none'));
+  $('tl_close')?.addEventListener('click', () => showPanel(false));
   const oidcBtn = $('tl_oidc'); if (oidcBtn) oidcBtn.addEventListener('click', startOidc);
   $('tl_connect')?.addEventListener('click', startManual);
   $('tl_stop')?.addEventListener('click', () => stop(true));
@@ -1553,11 +1585,6 @@ function wireUI(): void {
 // entier : la fonction est exportée nulle part mais appelée nulle part non plus — elle
 // reste ici, verbatim, en fonction locale prête pour un futur câblage, comme l'original.
 void toggleTrails;
-// Idem pour CELLULES : chargée depuis members_config.json (tchapLive.js:924) mais
-// jamais consommée par le rendu dans l'original (dead code assumé, PAS un oubli de
-// portage) — référence `void` pour satisfaire `noUnusedLocals` sans changer le
-// comportement.
-void CELLULES;
 
 /* ─── opérateurs externes (OsmAnd) ──────────────────────────────────────────
  * Renseigne l'identité d'un opérateur d'une AUTRE source là où Tchap range les

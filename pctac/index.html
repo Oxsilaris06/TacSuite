@@ -490,15 +490,36 @@
                     </div>
                 </details>
             </div>
+        </div>
 
-            <!-- ===== Géoloc équipe live (Tchap) — panneau paramètres sous la carte ===== -->
-            <div class="pctac-mt-14">
-                <button type="button" id="tl_toggle" class="add-btn pctac-toggle-btn">
+        <!-- ===== Géoloc équipe live (Tchap) : colonne fixe sur grand écran, tiroir sur mobile ===== -->
+        <aside id="tl_dock" class="tl-dock" aria-label="Géoloc équipe (Tchap)">
+            <button type="button" id="tl_toggle" class="add-btn pctac-toggle-btn tl-fab" aria-controls="tl_panel">
+                <span class="material-symbols-outlined" aria-hidden="true">share_location</span>
+                <span class="tl-fab-label">Équipe</span>
+                <span id="tl_badge" class="tl-fab-badge"></span>
+                <span id="tl_dot" class="tl-dot"></span>
+            </button>
+            <div id="tl_panel" class="tl-panel" style="display: none;">
+                <div class="tl-panel-head">
                     <span class="material-symbols-outlined" aria-hidden="true">share_location</span>
-                    <span>Géoloc équipe (Tchap)</span>
-                    <span id="tl_dot" style="width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); display: inline-block;"></span>
-                </button>
-                <div id="tl_panel" style="display: none; margin-top: 10px; background: var(--bg-glass-heavy); backdrop-filter: blur(10px); border: 1px solid var(--border-glass); border-radius: var(--radius-md); padding: 16px; max-width: 580px;">
+                    <span class="tl-panel-title">Géoloc équipe (Tchap)</span>
+                    <button type="button" id="tl_close" class="tl-panel-close" aria-label="Fermer le panneau équipe"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+                </div>
+                <div class="pctac-tl-actions-row">
+                    <button type="button" id="tl_oidc" class="add-btn pctac-btn-oidc">Se connecter via ProConnect ↻</button>
+                    <button type="button" id="tl_connect" class="add-btn pctac-btn-outline-md">Token manuel</button>
+                    <button type="button" id="tl_stop" class="add-btn pctac-btn-outline-md" disabled>Stop</button>
+                    <button type="button" id="tl_center" class="add-btn pctac-btn-outline-md">Centrer</button>
+                    <span id="tl_count" class="pctac-muted-sm">—</span>
+                </div>
+                <div id="tl_device" style="display: none; margin-top: 10px; font-size: 0.85em; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--inter-blue, #4f8dff); border-radius: var(--radius-sm); padding: 10px;"></div>
+                <div id="tl_status" style="margin-top: 8px; font-size: 0.82em; color: var(--text-muted);">Prêt.</div>
+                <div class="pctac-section-label">Opérateurs connectés</div>
+                <div id="tl_ops" class="pctac-tl-ops"></div>
+
+                <details class="tl-fold">
+                    <summary>Réglages Tchap</summary>
                     <div class="pctac-col-gap-10">
                         <div>
                             <label class="pctac-muted-08" for="tl_hs">Homeserver</label>
@@ -522,25 +543,17 @@
                             </div>
                         </details>
                     </div>
-                    <div class="pctac-tl-actions-row">
-                        <button type="button" id="tl_oidc" class="add-btn pctac-btn-oidc">Se connecter via ProConnect ↻</button>
-                        <button type="button" id="tl_connect" class="add-btn pctac-btn-outline-md">Token manuel</button>
-                        <button type="button" id="tl_stop" class="add-btn pctac-btn-outline-md" disabled>Stop</button>
-                        <button type="button" id="tl_center" class="add-btn pctac-btn-outline-md">Centrer</button>
-                        <span id="tl_count" class="pctac-muted-sm">—</span>
-                    </div>
-                    <div id="tl_device" style="display: none; margin-top: 10px; font-size: 0.85em; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--inter-blue, #4f8dff); border-radius: var(--radius-sm); padding: 10px;"></div>
-                    <div id="tl_status" style="margin-top: 8px; font-size: 0.82em; color: var(--text-muted);">Prêt.</div>
-                    <div class="pctac-section-label">Opérateurs connectés</div>
-                    <div id="tl_ops" class="pctac-tl-ops"></div>
+                </details>
+                <details class="tl-fold">
+                    <summary>Journal et légende</summary>
                     <div id="tl_log" class="pctac-tl-log"></div>
                     <div class="pctac-tl-note">
                         Code couleur des marqueurs : <span class="pctac-tl-color-tag pctac-tl-color-tag--blue">bleu</span>=nouveau · <span class="pctac-tl-color-tag pctac-tl-color-tag--green">vert</span>=déplacement · <span class="pctac-tl-color-tag pctac-tl-color-tag--gray">gris</span>=actif immobile · <span class="pctac-tl-color-tag pctac-tl-color-tag--red">rouge</span>=déconnexion imminente.
                         Un seul token (le tien) reçoit <b>toutes</b> les positions du salon. Salon <b>non chiffré (Forum)</b> requis pour cette voie.
                     </div>
-
-                    <!-- Seconde source : relais OsmAnd (Suivi en ligne) -->
-                    <div class="pctac-section-label">OsmAnd (relais)</div>
+                </details>
+                <details class="tl-fold">
+                    <summary>OsmAnd (relais) et poste</summary>
                     <div class="pctac-col-gap-10">
                         <div>
                             <label class="pctac-muted-08" for="osm_url">URL du relais</label>
@@ -562,9 +575,9 @@
                         <button type="button" id="station_forget" class="add-btn pctac-btn-outline-md pctac-btn-forget">Oublier ce poste</button>
                         <span class="pctac-muted-sm">Efface de cet appareil les identifiants Tchap et la clé OsmAnd.</span>
                     </div>
-                </div>
+                </details>
             </div>
-        </div>
+        </aside>
 
         <!-- VUE : LIENS EXTERNES -->
         <div id="view-liens" class="tab-content-view">
