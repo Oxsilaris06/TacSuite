@@ -494,12 +494,6 @@
 
         <!-- ===== Géoloc équipe live (Tchap) : colonne fixe sur grand écran, tiroir sur mobile ===== -->
         <aside id="tl_dock" class="tl-dock" aria-label="Géoloc équipe (Tchap)">
-            <button type="button" id="tl_toggle" class="add-btn pctac-toggle-btn tl-fab" aria-controls="tl_panel">
-                <span class="material-symbols-outlined" aria-hidden="true">share_location</span>
-                <span class="tl-fab-label">Équipe</span>
-                <span id="tl_badge" class="tl-fab-badge"></span>
-                <span id="tl_dot" class="tl-dot"></span>
-            </button>
             <div id="tl_panel" class="tl-panel" style="display: none;">
                 <div class="tl-panel-head">
                     <span class="material-symbols-outlined" aria-hidden="true">share_location</span>
@@ -578,6 +572,9 @@
                 </details>
             </div>
         </aside>
+
+        <!-- VUE : ÉQUIPE (écran scindé seulement : reçoit #tl_panel) -->
+        <div id="view-equipe" class="tab-content-view tl-equipe-view"></div>
 
         <!-- VUE : LIENS EXTERNES -->
         <div id="view-liens" class="tab-content-view">
@@ -852,6 +849,11 @@
 
         <button type="button" class="dock-menu-item" id="darkModeToggle" title="Changer le thème" aria-label="Changer le thème">
             <span class="material-symbols-outlined" id="darkModeIcon">nightlight</span>
+        </button>
+        <button type="button" class="dock-menu-item tl-dock-btn" id="tl_toggle" aria-controls="tl_panel" aria-expanded="false" title="Équipe" aria-label="Afficher ou masquer le panneau Équipe">
+            <span class="material-symbols-outlined" aria-hidden="true">share_location</span>
+            <span id="tl_badge" class="tl-fab-badge"></span>
+            <span id="tl_dot" class="tl-dot"></span>
         </button>
         <button type="button" class="dock-menu-item" id="splitViewDockBtn" aria-pressed="false"
             title="Écran scindé : deux onglets côte à côte" aria-label="Basculer l'écran scindé">

@@ -4324,7 +4324,9 @@ label.tac-pdf-choice {
 /* Géoloc équipe (Tchap) : tiroir bas sous 1280 px, colonne fixe au-delà. */
 .tl-dock { --tl-dock-w: clamp(300px, 24vw, 400px); }
 .tl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); display: inline-block; flex: 0 0 auto; }
-.tl-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: calc(var(--z-sticky) + 1); display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-full); padding: 10px 14px; background: var(--bg-glass-heavy); backdrop-filter: blur(10px); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.tl-dock-btn { position: relative; }
+.tl-dock-btn .tl-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; }
+.tl-dock-btn .tl-fab-badge { position: absolute; bottom: 2px; right: 3px; font-size: 10px; line-height: 1; }
 .tl-fab-badge:empty { display: none; }
 .tl-fab-badge { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tl-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-sticky) + 2); max-height: min(75vh, 640px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bg-glass-heavy); backdrop-filter: blur(10px); border: 1px solid var(--border-glass); border-radius: var(--radius-md) var(--radius-md) 0 0; box-shadow: 0 -6px 20px rgba(0, 0, 0, .4); }
@@ -4351,20 +4353,22 @@ label.tac-pdf-choice {
 .tl-batch-bar .tl-batch-cell { flex: 1 1 80px; min-width: 0; font-size: 11px; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-glass); border-radius: 5px; padding: 3px 5px; }
 
 @media (min-width: 1280px) {
-    .container { margin-right: calc(clamp(300px, 24vw, 400px) + 40px); margin-left: max(10px, calc((100% - clamp(300px, 24vw, 400px) - 40px - 1000px) / 2)); }
-    .tl-fab, .tl-panel-close { display: none; }
-    .tl-panel { display: block !important; left: auto; right: 16px; top: 16px; bottom: 16px; width: var(--tl-dock-w); max-height: none; border-radius: var(--radius-md); box-shadow: none; z-index: 50; }
+    body:not(.tl-off):not(.is-split) .container { margin-right: calc(clamp(300px, 24vw, 400px) + 40px); margin-left: max(10px, calc((100% - clamp(300px, 24vw, 400px) - 40px - 1000px) / 2)); }
+    body:not(.tl-off):not(.is-split) .tac-banner-container { width: auto; margin-right: calc(clamp(300px, 24vw, 400px) + 24px); }
+    .tl-dock > .tl-panel { display: none !important; left: auto; right: 16px; top: 16px; bottom: 16px; width: var(--tl-dock-w); max-height: none; border-radius: var(--radius-md); box-shadow: none; z-index: 50; }
+    body:not(.tl-off):not(.is-split) .tl-dock > .tl-panel { display: block !important; }
 }
 @media (min-width: 1320px) {
-    .container { margin-left: max(152px, calc((100% - clamp(300px, 24vw, 400px) - 40px - 1000px) / 2)); }
-    .mode-selector { left: max(16px, calc((100% - clamp(300px, 24vw, 400px) - 40px - 1000px) / 2 - 136px)); }
+    body:not(.tl-off):not(.is-split) .container { margin-left: max(152px, calc((100% - clamp(300px, 24vw, 400px) - 40px - 1000px) / 2)); }
+    body:not(.tl-off):not(.is-split) .mode-selector { left: max(16px, calc((100% - clamp(300px, 24vw, 400px) - 40px - 1000px) / 2 - 136px)); }
 }
+body.is-split .tl-dock > .tl-panel { display: none !important; }
+.tl-equipe-view.active { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.tl-equipe-view .tl-panel { display: block !important; position: static; width: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
+.tl-equipe-view .tl-panel-close { display: none; }
 .tl-panel .tl-op-cell, .tl-panel .tl-batch-bar select { width: auto; padding: 2px 20px 2px 6px; border-radius: 5px; font-size: 11px; background-position: right 2px center; background-size: 16px; }
 .tl-panel .tl-op-fns-list label { margin: 0; font-size: 11px; font-weight: normal; text-transform: none; color: var(--text-main); display: flex; }
 .tl-panel .tl-op-fns-list input[type="checkbox"] { width: auto; padding: 0; margin: 0; flex: 0 0 auto; }
-@media (min-width: 1280px) {
-    body .tac-banner-container { width: auto; margin-right: calc(clamp(300px, 24vw, 400px) + 24px); }
-}
 @media (max-width: 1279px) {
     .tl-panel .tl-op-cell { min-height: 40px; }
     .tl-op-fns > summary { min-height: 40px; display: flex; align-items: center; }

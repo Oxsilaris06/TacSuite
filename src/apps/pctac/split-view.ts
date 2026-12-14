@@ -62,7 +62,31 @@ function availableViews(): { id: string; label: string }[] {
             id: btn.dataset.view ?? '',
             label: (btn.querySelector('span:last-child')?.textContent ?? '').trim(),
         }))
-        .filter((v) => v.id !== '');
+        .filter((v) => v.id !== '')
+        .concat(document.getElementById(EQUIPE_VIEW) ? [{ id: EQUIPE_VIEW, label: 'Équipe' }] : []);
+}
+
+const EQUIPE_VIEW = 'view-equipe';
+let beforeEquipe: string | null = null;
+
+/** Le panneau Tchap vit dans la colonne ; la vue Équipe ne fait que l'emprunter. */
+function returnTeamPanel(): void {
+    const panel = document.getElementById('tl_panel');
+    const dock = document.getElementById('tl_dock');
+    if (panel && dock && panel.parentElement !== dock) dock.appendChild(panel);
+}
+
+function toggleEquipePane(e: Event): void {
+    if (!state.on) return;
+    e.preventDefault();
+    if (state.left === EQUIPE_VIEW || state.right === EQUIPE_VIEW) {
+        const side = state.right === EQUIPE_VIEW ? 'right' : 'left';
+        const back = beforeEquipe && beforeEquipe !== EQUIPE_VIEW ? beforeEquipe : availableViews()[0]?.id;
+        if (back) setPaneView(side, back);
+        return;
+    }
+    beforeEquipe = state.right;
+    setPaneView('right', EQUIPE_VIEW);
 }
 
 function readState(): SplitState {
@@ -167,6 +191,10 @@ function mountView(pane: HTMLElement, viewId: string): void {
     // Une vue déjà affichée dans l'AUTRE panneau serait volée : on refuse.
     view.classList.add('active');
     pane.appendChild(view);
+    if (viewId === EQUIPE_VIEW) {
+        const panel = document.getElementById('tl_panel');
+        if (panel) view.appendChild(panel);
+    }
 }
 
 function unmountViews(): void {
@@ -174,6 +202,7 @@ function unmountViews(): void {
     document.querySelectorAll<HTMLElement>('.tab-content-view').forEach((view) => {
         if (view.parentElement !== viewsHome) viewsHome?.appendChild(view);
     });
+    returnTeamPanel();
 }
 
 export function setPaneView(side: 'left' | 'right', viewId: string): void {
@@ -410,6 +439,9 @@ export function initSplitView(): void {
         if (state.on && !document.fullscreenElement) toggleSplit();
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
+
+    document.removeEventListener('pctac:equipe-toggle', toggleEquipePane);
+    document.addEventListener('pctac:equipe-toggle', toggleEquipePane);
 
     if (state.on) applySplit();
 }

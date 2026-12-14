@@ -270,3 +270,38 @@ describe('Revue du 25/09 — écritures sans rapport ignorées en écran scindé
         log.mockRestore();
     });
 });
+
+describe('vue Équipe en écran scindé', () => {
+    function avecPanneauEquipe(): void {
+        document.body.insertAdjacentHTML('beforeend', '<aside id="tl_dock"><div id="tl_panel"></div></aside>');
+        document.getElementById('viewsHome')?.insertAdjacentHTML('beforeend', '<div id="view-equipe" class="tab-content-view"></div>');
+    }
+    const basculerEquipe = (): boolean => document.dispatchEvent(new CustomEvent('pctac:equipe-toggle', { cancelable: true }));
+
+    it('le bouton Équipe remplace le panneau droit, puis rend la vue d\'avant', () => {
+        avecPanneauEquipe();
+        initSplitView();
+        toggleSplit();
+        expect(basculerEquipe()).toBe(false);
+        const droit = document.getElementById('splitPaneRight');
+        expect(droit?.querySelector('#tl_panel')).not.toBeNull();
+        expect(basculerEquipe()).toBe(false);
+        expect(droit?.querySelector('#view-plan')).not.toBeNull();
+        expect(document.getElementById('tl_dock')?.querySelector('#tl_panel')).not.toBeNull();
+    });
+
+    it('hors écran scindé, le bouton Équipe n\'est pas intercepté', () => {
+        avecPanneauEquipe();
+        initSplitView();
+        expect(basculerEquipe()).toBe(true);
+    });
+
+    it('sortir de l\'écran scindé rend le panneau à la colonne', () => {
+        avecPanneauEquipe();
+        initSplitView();
+        toggleSplit();
+        basculerEquipe();
+        toggleSplit();
+        expect(document.getElementById('tl_dock')?.querySelector('#tl_panel')).not.toBeNull();
+    });
+});

@@ -1535,6 +1535,37 @@ async function loadLists(): Promise<void> {
     }
   } catch { /* best-effort : listes par défaut conservées */ }
 }
+const TEAM_OFF_KEY = 'pcTacTeamPanelOff';
+const isWide = (): boolean => window.matchMedia?.('(min-width: 1280px)').matches ?? false;
+function setTeamPanel(open: boolean): void {
+  if (isWide()) {
+    document.body.classList.toggle('tl-off', !open);
+    try { localStorage.setItem(TEAM_OFF_KEY, open ? '0' : '1'); } catch { /* choix non retenu */ }
+  } else {
+    const p = $('tl_panel'); if (p) p.style.display = open ? 'block' : 'none';
+  }
+  syncTeamToggle();
+}
+function teamPanelOpen(): boolean {
+  return isWide() ? !document.body.classList.contains('tl-off') : $('tl_panel')?.style.display === 'block';
+}
+function syncTeamToggle(): void {
+  const open = teamPanelOpen();
+  const btn = $('tl_toggle');
+  btn?.setAttribute('aria-expanded', String(open));
+  btn?.classList.toggle('is-active', open);
+}
+function wireTeamToggle(): void {
+  try { if (localStorage.getItem(TEAM_OFF_KEY) === '1') document.body.classList.add('tl-off'); } catch { /* défaut : visible */ }
+  const btn = $('tl_toggle');
+  if (btn) btn.onclick = () => {
+    if (!document.dispatchEvent(new CustomEvent('pctac:equipe-toggle', { cancelable: true }))) return;
+    setTeamPanel(!teamPanelOpen());
+  };
+  const close = $('tl_close');
+  if (close) close.onclick = () => setTeamPanel(false);
+  syncTeamToggle();
+}
 function wireUI(): void {
   const extractBtn = $('photo_extract_tchap'); if (extractBtn) extractBtn.addEventListener('click', () => { void extractTchapPhotos(); });
   if (!$('tl_toggle')) return;
@@ -1542,12 +1573,7 @@ function wireUI(): void {
   const tokenInput = $('tl_token'); if (tokenInput instanceof HTMLInputElement) tokenInput.value = cfg.token || '';
   const roomInput = $('tl_room'); if (roomInput instanceof HTMLInputElement) roomInput.value = cfg.room || '';
   const clientIdInput = $('tl_clientid'); if (clientIdInput instanceof HTMLInputElement) clientIdInput.value = cfg.clientId || '';
-  const showPanel = (open: boolean): void => {
-    const p = $('tl_panel'); if (p) p.style.display = open ? 'block' : 'none';
-    $('tl_toggle')?.setAttribute('aria-expanded', String(open));
-  };
-  $('tl_toggle')?.addEventListener('click', () => showPanel($('tl_panel')?.style.display === 'none'));
-  $('tl_close')?.addEventListener('click', () => showPanel(false));
+  wireTeamToggle();
   const oidcBtn = $('tl_oidc'); if (oidcBtn) oidcBtn.addEventListener('click', startOidc);
   $('tl_connect')?.addEventListener('click', startManual);
   $('tl_stop')?.addEventListener('click', () => stop(true));
