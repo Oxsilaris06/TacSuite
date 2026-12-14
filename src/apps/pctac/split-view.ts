@@ -26,6 +26,7 @@
  * proportion est retenue. Un double-clic la remet au milieu.
  */
 
+import { inBrowserSplit } from '@shared/fullscreen.js';
 import { Storage } from '@pctac/storage.js';
 import { ADVERSARIES_KEY, CUSTOM_PAX_KEY, DASHBOARD_KEY, FRIENDS_KEY, HOSTAGES_KEY, LOCAL_STORAGE_KEY, PHOTOS_KEY, TP_ASSOC_KEY } from '@pctac/config.js';
 import { GPX_INDEX_KEY, PINS_KEY, SHAPES_KEY } from '@pctac/planmap/constants.js';
@@ -254,7 +255,7 @@ function updateDockButton(): void {
  */
 function enterFullscreen(): void {
     const el = document.documentElement;
-    if (typeof el.requestFullscreen !== 'function') return;
+    if (typeof el.requestFullscreen !== 'function' || inBrowserSplit()) return;
     try {
         el.requestFullscreen().catch(() => { /* refus : la scission tient sans */ });
     } catch {

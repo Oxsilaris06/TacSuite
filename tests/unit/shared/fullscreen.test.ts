@@ -143,3 +143,25 @@ describe('plein écran limité', () => {
         map.remove();
     });
 });
+
+describe('onglet scindé du navigateur', () => {
+    it('détecte une page nettement plus étroite que sa fenêtre et ne demande pas le plein écran système', async () => {
+        const { toggleFullscreen, fullscreenElement, inBrowserSplit } = await import('@shared/fullscreen.js');
+        vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(900);
+        vi.spyOn(window, 'outerWidth', 'get').mockReturnValue(1920);
+        expect(inBrowserSplit()).toBe(true);
+        const map = document.createElement('div'); document.body.appendChild(map);
+        const req = vi.fn(); (map as unknown as { requestFullscreen: unknown }).requestFullscreen = req;
+        await toggleFullscreen(map);
+        expect(req).not.toHaveBeenCalled();
+        expect(fullscreenElement()).toBe(map);
+        await toggleFullscreen(map);
+    });
+
+    it('ne voit pas de scission quand la page occupe sa fenêtre', async () => {
+        const { inBrowserSplit } = await import('@shared/fullscreen.js');
+        vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1900);
+        vi.spyOn(window, 'outerWidth', 'get').mockReturnValue(1920);
+        expect(inBrowserSplit()).toBe(false);
+    });
+});

@@ -87,6 +87,17 @@ function setPane(container: HTMLElement, host: HTMLElement | null): void {
     document.dispatchEvent(new Event(FULLSCREEN_CHANGE_EVENT));
 }
 
+/**
+ * Onglet affiché dans la vue scindée native du navigateur : la page est
+ * nettement plus étroite que la fenêtre qui la contient. Le plein écran
+ * système y masquerait l'autre onglet ; on remplit alors la page seulement.
+ */
+export function inBrowserSplit(): boolean {
+    if (typeof window === 'undefined') return false;
+    const inner = window.innerWidth, outer = window.outerWidth;
+    return outer > 0 && inner > 0 && inner < outer * 0.8;
+}
+
 export interface FullscreenOptions {
     /** Remplir seulement cet élément (panneau d'écran scindé). */
     within?: HTMLElement | null | undefined;
@@ -109,7 +120,7 @@ export async function exitFullscreen(): Promise<void> {
 export async function toggleFullscreen(container: HTMLElement, opts: FullscreenOptions = {}): Promise<void> {
     if (fullscreenElement()) { await exitFullscreen(); return; }
     if (opts.within) { setPane(container, opts.within); return; }
-    if (opts.inPage) { setPseudo(container, true); return; }
+    if (opts.inPage || inBrowserSplit()) { setPseudo(container, true); return; }
     const el = container as WebkitElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (req) {

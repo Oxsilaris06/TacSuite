@@ -307,8 +307,7 @@ export const ChromeMethods = {
         const container = document.getElementById('plan_map')?.parentElement;
         if (!container) return;
         const pane = document.body.classList.contains('is-split') ? container.closest<HTMLElement>('.split-pane') : null;
-        const browserSplit = window.outerWidth > 0 && window.outerWidth < window.screen.availWidth * 0.9;
-        void toggleFullscreen(container, { within: pane, inPage: browserSplit });
+        void toggleFullscreen(container, { within: pane });
     },
 
     // planMap.js:782-795
