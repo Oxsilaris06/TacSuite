@@ -4373,3 +4373,15 @@ body.is-split .tl-dock > .tl-panel { display: none !important; }
     .tl-panel .tl-op-cell { min-height: 40px; }
     .tl-op-fns > summary { min-height: 40px; display: flex; align-items: center; }
 }
+
+.split-pane > #view-plan.tab-content-view.active { padding: 0; overflow: hidden; }
+.split-pane > #view-plan .pctac-plan-wrap { height: 100%; min-height: 0; border: 0; border-radius: 0; }
+.tl-grp-head:focus-visible { outline: 2px solid var(--accent-blue, #4f8cff); outline-offset: -2px; }
+@media (max-width: 1279px) {
+    .tl-panel-close { width: 40px; height: 40px; }
+    .tl-op-check { width: 24px; height: 24px; }
+    .tl-batch-toggle, .tl-batch-all, .tl-batch-apply, .tl-grp-follow, .tl-op-follow, .tl-op-remove, .tl-retire { min-height: 40px; min-width: 40px; padding-inline: 10px; }
+}
+@media (min-width: 1280px) {
+    body:has(#dockMenu:not(.collapsed)) .tl-dock > .tl-panel { bottom: 128px; }
+}

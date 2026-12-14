@@ -81,43 +81,24 @@ describe('marquage', () => {
 });
 
 describe('affichage', () => {
-  it('remonte les favoris en tête en gardant l\'ordre chronologique dans chaque groupe', () => {
-    UI.renderLogTable([
-      entry('a', '08:00', '2026-09-22'),
-      entry('b', '09:00', '2026-09-22', true),
-      entry('c', '10:00', '2026-09-22'),
-      entry('d', '11:00', '2026-09-22', true),
-    ]);
-    expect(lignesAffichees()).toEqual(['b', 'd', 'a', 'c']);
-  });
-
-  it('laisse l\'ordre intact quand tout est favori', () => {
-    UI.renderLogTable([
-      entry('a', '08:00', '2026-09-22', true),
-      entry('b', '09:00', '2026-09-22', true),
-    ]);
-    expect(lignesAffichees()).toEqual(['a', 'b']);
-  });
-
-  it('remonte les favoris APRÈS l\'inversion par heure, pas avant', () => {
-    UI.logSortDesc = true;
+  it('laisse un favori à sa place chronologique', () => {
     UI.renderLogTable([
       entry('a', '08:00', '2026-09-22'),
       entry('b', '09:00', '2026-09-22', true),
       entry('c', '10:00', '2026-09-22'),
     ]);
-    // Inversion : c, b, a → puis remontée du favori : b, c, a.
-    expect(lignesAffichees()).toEqual(['b', 'c', 'a']);
+    expect(lignesAffichees()).toEqual(['a', 'b', 'c']);
   });
 
-  it('retire les séparateurs de jour dès qu\'un favori remonte', () => {
-    const avecSeparateurs = (): number => document.querySelectorAll('#logTable tbody tr.log-day-sep').length;
-
-    UI.renderLogTable([entry('a', '08:00', '2026-09-21'), entry('b', '09:00', '2026-09-22')]);
-    expect(avecSeparateurs()).toBe(2);
-
+  it('garde les séparateurs de jour avec un favori', () => {
     UI.renderLogTable([entry('a', '08:00', '2026-09-21'), entry('b', '09:00', '2026-09-22', true)]);
-    expect(avecSeparateurs()).toBe(0);
+    expect(document.querySelectorAll('#logTable tbody tr.log-day-sep').length).toBe(2);
+  });
+
+  it('affiche le plus récent en premier par défaut', async () => {
+    vi.resetModules();
+    const { UI: neuf } = await import('@pctac/ui.js');
+    expect(neuf.logSortDesc).toBe(true);
   });
 });
 
@@ -135,7 +116,7 @@ describe('filtre « favoris seuls »', () => {
 
     // Filtre levé : tout revient, mais le favori reste en tête (remontée).
     UI.toggleLogFavorisFilter();
-    expect(lignesAffichees()).toEqual(['b', 'a']);
+    expect(lignesAffichees()).toEqual(['a', 'b']);
     expect(document.getElementById('favorisLogBtn')?.getAttribute('aria-pressed')).toBe('false');
   });
 

@@ -55,4 +55,14 @@ describe('bouton Équipe du dock', () => {
         document.removeEventListener('pctac:equipe-toggle', handler);
         expect(document.body.classList.contains('tl-off')).toBe(false);
     });
+
+    it('sur mobile, focus dans le tiroir, Échap le ferme et rend le focus au bouton', async () => {
+        largeur(false);
+        await monter();
+        clic('tl_toggle');
+        expect(document.activeElement?.id).toBe('tl_close');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(document.getElementById('tl_panel')?.style.display).toBe('none');
+        expect(document.activeElement?.id).toBe('tl_toggle');
+    });
 });

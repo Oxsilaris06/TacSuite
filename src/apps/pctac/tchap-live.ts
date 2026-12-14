@@ -891,7 +891,7 @@ function toggleTrails(): void {
 let renderTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleRenderOps(): void { if (renderTimer) return; renderTimer = setTimeout(() => { renderTimer = null; renderOps(); }, 400); }
 function optionTags(list: string[], sel: string | null | undefined): string {
-  return `<option value=""${sel ? '' : ' selected'}>—</option>` + list.map((v) => `<option value="${v}"${v === sel ? ' selected' : ''}>${v}</option>`).join('');
+  return `<option value=""${sel ? '' : ' selected'}>—</option>` + list.map((v) => `<option value="${escapeHtml(v)}"${v === sel ? ' selected' : ''}>${escapeHtml(v)}</option>`).join('');
 }
 /* ─── liste opérateurs : tableau d'ordre de bataille (accordéon) ────────────
  * Regroupement par cellule (PATRACDVR), sections repliables, jauge d'état. */
@@ -962,7 +962,7 @@ function renderOps(force?: boolean): void {
     const list = groups.get(key) ?? [];
     const isCol = collapsed.has(key);
     html += `<div class="tl-grp ${isCol ? 'collapsed' : ''}">`
-      + `<div class="tl-grp-head" data-g="${encodeURIComponent(key)}">`
+      + `<div class="tl-grp-head" data-g="${encodeURIComponent(key)}" role="button" tabindex="0" aria-expanded="${!isCol}">`
       + `<span class="tl-grp-caret">${isCol ? '▶' : '▼'}</span>`
       + `<span class="material-symbols-outlined tl-grp-icon">${roleIcon('', key)?.glyph ?? 'groups'}</span>`
       + `<span class="tl-grp-name">${escapeHtml(key)}</span>`
@@ -1040,6 +1040,10 @@ function fitGroup(key: string): void {
   if (pts.length === 1 && first) map.flyTo({ center: first, zoom: Math.max(map.getZoom(), 14) });
   else { const b = new maplibregl.LngLatBounds(); for (const p of pts) b.extend(p); map.fitBounds(b, { padding: 80, maxZoom: 15 }); }
   jlog(`centré sur « ${key} » (${pts.length})`, 'var(--inter-blue)');
+}
+function onOpsKey(e: KeyboardEvent): void {
+  const t = e.target as HTMLElement;
+  if ((e.key === 'Enter' || e.key === ' ') && t.classList.contains('tl-grp-head')) { e.preventDefault(); const g = t.dataset.g ?? ''; onOpsClick(e); document.querySelector<HTMLElement>(`#tl_ops .tl-grp-head[data-g="${g}"]`)?.focus(); }
 }
 function onOpsClick(e: Event): void {
   const target = e.target;
@@ -1543,6 +1547,7 @@ function setTeamPanel(open: boolean): void {
     try { localStorage.setItem(TEAM_OFF_KEY, open ? '0' : '1'); } catch { /* choix non retenu */ }
   } else {
     const p = $('tl_panel'); if (p) p.style.display = open ? 'block' : 'none';
+    ($(open ? 'tl_close' : 'tl_toggle') as HTMLElement | null)?.focus();
   }
   syncTeamToggle();
 }
@@ -1555,6 +1560,7 @@ function syncTeamToggle(): void {
   btn?.setAttribute('aria-expanded', String(open));
   btn?.classList.toggle('is-active', open);
 }
+let escWired = false;
 function wireTeamToggle(): void {
   try { if (localStorage.getItem(TEAM_OFF_KEY) === '1') document.body.classList.add('tl-off'); } catch { /* défaut : visible */ }
   const btn = $('tl_toggle');
@@ -1564,6 +1570,10 @@ function wireTeamToggle(): void {
   };
   const close = $('tl_close');
   if (close) close.onclick = () => setTeamPanel(false);
+  if (!escWired) {
+    escWired = true;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !isWide() && teamPanelOpen()) setTeamPanel(false); });
+  }
   syncTeamToggle();
 }
 function wireUI(): void {
@@ -1586,7 +1596,7 @@ function wireUI(): void {
     });
   }
   for (const id of ['tl_hs', 'tl_token', 'tl_room', 'tl_clientid']) { const el = $(id); if (el) el.addEventListener('change', saveCfg); }
-  const ops = $('tl_ops'); if (ops) { ops.addEventListener('change', onOpsChange); ops.addEventListener('click', onOpsClick); }
+  const ops = $('tl_ops'); if (ops) { ops.addEventListener('change', onOpsChange); ops.addEventListener('click', onOpsClick); ops.addEventListener('keydown', onOpsKey); }
   // listeners carte attachés paresseusement (wireMapListeners via getMap) — pas d'init carte au boot
   loadLists().then(() => renderOps()).catch(() => {});
   injectStyle();

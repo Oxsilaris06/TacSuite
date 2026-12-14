@@ -681,8 +681,8 @@ export const UI: UIContract = {
    * Affiche le tableau des logs
    * ui.js:191-251
    */
-  /** Ordre d'affichage du journal : false = chrono (heure ASC, ordre du stockage), true = inversé. */
-  logSortDesc: false,
+  /** Ordre d'affichage du journal : true = plus récent en premier (défaut), false = chrono. */
+  logSortDesc: true,
 
   /** Filtre « favoris seuls » de la main courante. Non persisté : c'est une
    * loupe qu'on pose le temps d'un point de situation, pas un réglage. */
@@ -690,8 +690,7 @@ export const UI: UIContract = {
 
   /**
    * Marque ou démarque une entrée. Le tri du STOCKAGE reste strictement
-   * chronologique (`Storage.saveLogData`) : la remontée des favoris est une
-   * affaire d'affichage, et une archive relue ailleurs garde l'ordre des faits.
+   * chronologique (`Storage.saveLogData`) : l'affichage garde aussi cet ordre ; seul le filtre isole les favoris.
    */
   toggleLogFavori(id: string): void {
     const logs = Storage.loadLogData();
@@ -719,13 +718,6 @@ export const UI: UIContract = {
     bindLogTable(tbody);
     if (this.logSortDesc) logData = [...logData].reverse();
     if (this.logFavorisOnly) logData = logData.filter((e) => e.favori);
-    // Les favoris remontent en tête SANS casser l'ordre chronologique entre
-    // eux : `filter` conserve l'ordre d'entrée, donc concaténer les deux
-    // groupes suffit — un tri comparatif ici risquerait de le perdre.
-    const favoris = logData.filter((e) => e.favori);
-    if (favoris.length > 0 && favoris.length < logData.length) {
-      logData = [...favoris, ...logData.filter((e) => !e.favori)];
-    }
     tbody.innerHTML = '';
     // U11 — état vide explicite plutôt qu'un tableau muet.
     if (logData.length === 0) {
@@ -735,10 +727,7 @@ export const UI: UIContract = {
       return;
     }
     // U15 — séparateur de jour discret quand la date change (pas de colonne).
-    // Désactivé dès qu'un favori remonte ou que le filtre est posé : l'ordre
-    // affiché n'est alors plus chronologique, et un séparateur de date y
-    // annoncerait un regroupement qui n'existe pas.
-    const separateursDeJour = !this.logFavorisOnly && favoris.length === 0;
+    const separateursDeJour = !this.logFavorisOnly;
     let prevDate: string | undefined;
     logData.forEach((entry) => {
       if (separateursDeJour && entry.date && entry.date !== prevDate) {
