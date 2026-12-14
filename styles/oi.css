@@ -4605,3 +4605,6 @@ textarea[aria-invalid="true"]:focus-visible {
 .patrac-batch-target-btn.patrac-batch-trash { border-color: var(--danger-red); color: var(--danger-red); }
 .patrac-batch-target-btn.patrac-batch-trash .material-symbols-outlined { color: var(--danger-red); }
 .patrac-batch-target-btn.patrac-batch-trash:hover { background-color: var(--danger-bg); }
+
+.vehicle-title .vehicle-icon { cursor: pointer; border-radius: 4px; }
+.vehicle-title .vehicle-icon:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

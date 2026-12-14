@@ -895,8 +895,13 @@ export interface OiPatracMember {
 }
 
 /** Ligne « véhicule » du PATRACDVR (formulaires.js:457). */
+/** Type de véhicule PATRACDVR : l'icône bascule au toucher. */
+export type OiVehicleKind = 'vl' | 'camion';
+
 export interface OiPatracRow {
     vehicle: string;
+    /** Absent dans les OI antérieures au 14/12/2026 : vaut alors `'vl'`. */
+    kind?: OiVehicleKind;
     members: OiPatracMember[];
 }
 
@@ -1417,7 +1422,7 @@ export interface OiPatracGlobals {
     addManualMember(): void;
     /** Création de cellule en lot : `'India'` (max 5), `'AO'` (max 8), `'Effrac'`. */
     addCellBatch(type: string): void;
-    addPatracdvrRow(vehicleName: string, members?: readonly Partial<OiPatracMember>[]): void;
+    addPatracdvrRow(vehicleName: string, members?: readonly Partial<OiPatracMember>[], kind?: OiVehicleKind): void;
     /** Retourne le bouton créé, ou `undefined` si `containerElement` est falsy. */
     addPatracdvrMember(
         containerElement: HTMLElement | null,

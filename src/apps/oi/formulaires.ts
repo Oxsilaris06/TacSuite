@@ -776,6 +776,7 @@ function syncDomToStoreCore(): void {
 
         data.patracdvr_rows = Array.from(document.querySelectorAll<HTMLElement>('#patracdvr_container .patracdvr-vehicle-row')).map((row) => ({
             vehicle: row.dataset.vehicleName ?? '',
+            kind: row.dataset.vehicleKind === 'camion' ? 'camion' : 'vl',
             members: Array.from(row.querySelectorAll<HTMLElement>('.patracdvr-member-btn')).map((btn) => {
                 const memberData = {} as OiPatracMember;
                 memberDatasetsToSave.forEach((key) => { memberData[key] = btn.dataset[key] || ''; });

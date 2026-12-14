@@ -262,6 +262,40 @@ describe('addPatracdvrRow câble son conteneur (preuve wireDropContainer, SPEC �
     });
 });
 
+describe('icône du véhicule : VL ou camion', () => {
+    it('un clic sur l\'icône bascule VL → camion → VL et persiste', async () => {
+        setupDom();
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+
+        window.addPatracdvrRow('MASTER');
+        const row = must(document.querySelector<HTMLElement>('.patracdvr-vehicle-row'));
+        const icon = must(row.querySelector<HTMLElement>('.vehicle-icon'));
+        expect(icon.textContent).toBe('local_taxi');
+        expect(row.dataset.vehicleKind).toBe('vl');
+
+        vi.mocked(window.syncDomToStore).mockClear();
+        icon.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(icon.textContent).toBe('local_shipping');
+        expect(row.dataset.vehicleKind).toBe('camion');
+        expect(window.syncDomToStore).toHaveBeenCalled();
+
+        icon.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(icon.textContent).toBe('local_taxi');
+        expect(row.dataset.vehicleKind).toBe('vl');
+    });
+
+    it('une ligne restaurée en camion garde son icône camion', async () => {
+        setupDom();
+        await import('@oi/patrac.js');
+        window.syncDomToStore = vi.fn();
+
+        window.addPatracdvrRow('MASTER', [], 'camion');
+        const row = must(document.querySelector<HTMLElement>('.patracdvr-vehicle-row'));
+        expect(must(row.querySelector<HTMLElement>('.vehicle-icon')).textContent).toBe('local_shipping');
+    });
+});
+
 describe('addPatracdvrMember câble les événements tactiles (preuve wireDraggableMember, SPEC §5.2)', () => {
     it('touchstart puis touchend au-dessus de la poubelle supprime le membre après confirm()', async () => {
         setupDom();

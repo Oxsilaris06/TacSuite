@@ -132,7 +132,7 @@ import { roleIconHtml } from '@oi/role-icon.js';
 import { watchVehicleSummary } from '@oi/vehicle-summary.js';
 import { confirmDialog, promptDialog, toast } from '@shared/feedback.js';
 import { esc } from '@shared/ui-platform.js';
-import type { OiFormData, OiMemberConfig, OiPatracMember } from '@shared/types/contracts.js';
+import type { OiFormData, OiMemberConfig, OiPatracMember, OiVehicleKind } from '@shared/types/contracts.js';
 
 // ==================== Patracdvr.js ====================
 
@@ -169,7 +169,17 @@ async function renameVehicle(element: HTMLElement): Promise<void> {
 }
 
 // patrac.js:33-84
-function addPatracdvrRow(vehicleName: string, members: readonly Partial<OiPatracMember>[] = []): void {
+const VEHICLE_ICONS: Record<OiVehicleKind, string> = { vl: 'local_taxi', camion: 'local_shipping' };
+
+function setVehicleKind(row: HTMLElement, kind: OiVehicleKind): void {
+    row.dataset.vehicleKind = kind;
+    const icon = row.querySelector<HTMLElement>('.vehicle-icon');
+    if (!icon) return;
+    icon.textContent = VEHICLE_ICONS[kind];
+    icon.setAttribute('aria-label', kind === 'camion' ? 'Camion : toucher pour passer en VL' : 'VL : toucher pour passer en camion');
+}
+
+function addPatracdvrRow(vehicleName: string, members: readonly Partial<OiPatracMember>[] = [], kind: OiVehicleKind = 'vl'): void {
     const container = document.getElementById('patracdvr_container');
     if (!container) return;
     const row = document.createElement('div');
@@ -178,12 +188,23 @@ function addPatracdvrRow(vehicleName: string, members: readonly Partial<OiPatrac
 
     row.innerHTML = `
                 <div class="vehicle-header">
-                    <span class="vehicle-title"><span class="material-symbols-outlined vehicle-icon" aria-hidden="true">local_taxi</span><span class="vehicle-name" data-action="rename-vehicle" title="Toucher pour renommer">${esc(vehicleName)}</span><span class="vehicle-badges"></span></span>
+                    <span class="vehicle-title"><span class="material-symbols-outlined vehicle-icon" role="button" tabindex="0" title="VL / camion">local_taxi</span><span class="vehicle-name" data-action="rename-vehicle" title="Toucher pour renommer">${esc(vehicleName)}</span><span class="vehicle-badges"></span></span>
                     <button type="button" class="remove-btn" title="Supprimer le véhicule" aria-label="Supprimer le véhicule"><span class="material-symbols-outlined">close</span></button>
                 </div>
                 <div class="patracdvr-members-container"></div>`;
 
     container.appendChild(row);
+    setVehicleKind(row, kind === 'camion' ? 'camion' : 'vl');
+    const icon = row.querySelector<HTMLElement>('.vehicle-icon');
+    const toggleKind = (): void => {
+        setVehicleKind(row, row.dataset.vehicleKind === 'camion' ? 'vl' : 'camion');
+        window.syncDomToStore();
+        updateArticulationDisplay();
+    };
+    icon?.addEventListener('click', toggleKind);
+    icon?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleKind(); }
+    });
 
     const membersContainer = row.querySelector<HTMLElement>('.patracdvr-members-container');
     const removeBtn = row.querySelector<HTMLElement>('.remove-btn');
@@ -512,7 +533,7 @@ function initializePatracdvr(dataFromStorage?: OiFormData | Record<string, never
     if (patracdvr) patracdvr.innerHTML = '';
     if (dataFromStorage && ((dataFromStorage.patracdvr_rows?.length ?? 0) > 0 || (dataFromStorage.patracdvr_unassigned?.length ?? 0) > 0)) {
         (dataFromStorage.patracdvr_unassigned ?? []).forEach(member => addPatracdvrMember(getUnassignedContainer(), member));
-        (dataFromStorage.patracdvr_rows ?? []).forEach(row => addPatracdvrRow(row.vehicle, row.members));
+        (dataFromStorage.patracdvr_rows ?? []).forEach(row => addPatracdvrRow(row.vehicle, row.members, row.kind));
     }
 }
 
@@ -1369,7 +1390,7 @@ function _patracStepActive(): boolean {
     return !!document.querySelector('.wizard-step.active[data-oi-section="patracdvr"]');
 }
 
-type PatracSnapshot = { patracdvr_rows: { vehicle: string; members: Record<string, string>[] }[]; patracdvr_unassigned: Record<string, string>[] };
+type PatracSnapshot = { patracdvr_rows: { vehicle: string; kind: string; members: Record<string, string>[] }[]; patracdvr_unassigned: Record<string, string>[] };
 
 function _memberData(el: HTMLElement): Record<string, string> {
     return { ...el.dataset } as Record<string, string>;
@@ -1380,6 +1401,7 @@ function _patracSnapshot(): string {
         patracdvr_unassigned: Array.from(document.querySelectorAll<HTMLElement>('#unassigned_members_container .patracdvr-member-btn')).map(_memberData),
         patracdvr_rows: Array.from(document.querySelectorAll<HTMLElement>('#patracdvr_container .patracdvr-vehicle-row')).map(row => ({
             vehicle: row.dataset.vehicleName ?? '',
+            kind: row.dataset.vehicleKind ?? 'vl',
             members: Array.from(row.querySelectorAll<HTMLElement>('.patracdvr-member-btn')).map(_memberData),
         })),
     };
