@@ -4315,3 +4315,8 @@ label.tac-pdf-choice {
   font-weight: 400;
   text-transform: none;
 }
+
+#view-photos.pctac-drop-target {
+    outline: 2px dashed var(--inter-blue);
+    outline-offset: -6px;
+}

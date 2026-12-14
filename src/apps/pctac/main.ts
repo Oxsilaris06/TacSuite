@@ -100,6 +100,7 @@ import { undoableDelete, undoableDeleteLog, purgeCollectionImages } from '@pctac
 import { resetWithArchive } from '@pctac/reset-flow.js';
 import { GPX_INDEX_KEY, PINS_KEY } from '@pctac/planmap/constants.js';
 import { currentMode, scopedKey } from '@pctac/modes.js';
+import { wirePhotoDrop } from '@pctac/photo-drop.js';
 import { initImportScopeModal } from '@pctac/import-scope.js';
 import { initSplitView } from '@pctac/split-view.js';
 import { initTabSync } from '@pctac/tab-sync.js';
@@ -147,6 +148,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Liste des categories d'import, construite depuis IMPORT_CATEGORIES : ses
     // libelles dependant de la situation sont ensuite pris en charge par applyLexicon().
     initImportScopeModal();
+    wirePhotoDrop();
     renderCollectionModeBlocks();
     onModeChange(() => {
         renderCollectionModeBlocks();

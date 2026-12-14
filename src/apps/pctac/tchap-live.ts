@@ -28,7 +28,7 @@ import type { GeoJSONSource, Map as MapLibreMap, Marker as MapLibreMarker } from
 
 import { Persist } from '@shared/persist.js';
 import { toast } from '@shared/feedback.js';
-import { importTchapPhoto } from '@pctac/tchap-photos.js';
+import { extractRoomPhotos, importTchapPhoto, type MessagesPage } from '@pctac/tchap-photos.js';
 import { Storage } from '@pctac/storage.js';
 import { ImageStore } from '@pctac/image-store.js';
 import { PHOTOS_KEY } from '@pctac/config.js';
@@ -1094,17 +1094,36 @@ function handleEvent(ev: MatrixEvent): void {
   if (g) upsert(sender, g.lat, g.lon, ts);
   else if (/beacon/.test(type)) jlog(`⚠ beacon sans position lisible — clés: ${Object.keys(ev.content || {}).join(', ')}`, 'var(--civil-yellow)');
 }
-function bridgePhoto(ev: MatrixEvent): void {
-  if (!cfg.hs || !accessToken) return;
-  void importTchapPhoto(ev, {
-    hs: cfg.hs, token: accessToken, fetchFn: (u, i) => fetch(u, { ...i, signal: aborter?.signal ?? null }),
+function photoDeps(hs: string, token: string): Parameters<typeof importTchapPhoto>[1] {
+  return {
+    hs, token, fetchFn: (u, i) => fetch(u, { ...i, signal: aborter?.signal ?? null }),
     compress: async (b) => (await import('@pctac/utils.js')).Utils.compressImage(b, 1024, 1024, 0.7),
     imagePut: (id, data) => ImageStore.put(id, data),
     load: () => Storage.loadCollection(PHOTOS_KEY),
     save: (l) => Storage.saveCollection(PHOTOS_KEY, l),
     render: async () => { await (await import('@pctac/ui.js')).UI.renderPhotos(); },
-  }).then((added) => { if (added) jlog(`photo Tchap ajoutée : ${names.get(ev.sender || '') || ev.sender || '?'}`, 'var(--inter-blue)'); })
+  };
+}
+function bridgePhoto(ev: MatrixEvent): void {
+  if (!cfg.hs || !accessToken) return;
+  void importTchapPhoto(ev, photoDeps(cfg.hs, accessToken))
+    .then((added) => { if (added) jlog(`photo Tchap ajoutée : ${names.get(ev.sender || '') || ev.sender || '?'}`, 'var(--inter-blue)'); })
     .catch(() => jlog('⚠ photo Tchap non importée', 'var(--civil-yellow)'));
+}
+/** Aspire toutes les photos du salon connecté, avec leurs légendes. */
+async function extractTchapPhotos(): Promise<void> {
+  if (!running || !cfg.hs || !cfg.room || !accessToken) { toast('Connecte d\'abord Tchap (onglet Liens, géoloc).', { kind: 'error' }); return; }
+  const room = encodeURIComponent(cfg.room);
+  toast('Extraction des photos Tchap…', { kind: 'info' });
+  try {
+    const n = await extractRoomPhotos(
+      (from) => api<MessagesPage>(`/_matrix/client/v3/rooms/${room}/messages?dir=b&limit=100${from ? '&from=' + encodeURIComponent(from) : ''}`),
+      (ev) => (accessToken && cfg.hs ? importTchapPhoto(ev, photoDeps(cfg.hs, accessToken)) : Promise.resolve(false)),
+    );
+    toast(n ? `${n} photo(s) Tchap ajoutée(s)` : 'Aucune nouvelle photo dans le salon', { kind: n ? 'success' : 'info' });
+  } catch (e) {
+    toast('Extraction Tchap interrompue : ' + (e instanceof Error ? e.message : String(e)).slice(0, 80), { kind: 'error' });
+  }
 }
 function processSync(data: MatrixSyncResponse, initial: boolean): void {
   const room = cfg.room ?? '';
@@ -1490,6 +1509,7 @@ async function loadLists(): Promise<void> {
   } catch { /* best-effort : listes par défaut conservées */ }
 }
 function wireUI(): void {
+  const extractBtn = $('photo_extract_tchap'); if (extractBtn) extractBtn.addEventListener('click', () => { void extractTchapPhotos(); });
   if (!$('tl_toggle')) return;
   const hsInput = $('tl_hs'); if (hsInput instanceof HTMLInputElement) hsInput.value = cfg.hs || DEFAULT_HS;
   const tokenInput = $('tl_token'); if (tokenInput instanceof HTMLInputElement) tokenInput.value = cfg.token || '';

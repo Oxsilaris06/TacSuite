@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { PctacCollectionItem } from '@shared/types/contracts.js';
-import { tchapImage, importTchapPhoto, type TchapPhotoDeps } from '@pctac/tchap-photos.js';
+import { tchapImage, importTchapPhoto, extractRoomPhotos, type TchapPhotoDeps } from '@pctac/tchap-photos.js';
 
 const ev = { type: 'm.room.message', event_id: '$abc:tchap.gouv.fr', content: { msgtype: 'm.image', body: 'porte.jpg', url: 'mxc://agent.tchap.gouv.fr/Med1a' } };
 
@@ -40,5 +40,24 @@ describe('pont Tchap vers Photos', () => {
         d.fetchFn = vi.fn(async () => new Response('', { status: 403 })) as unknown as typeof fetch;
         expect(await importTchapPhoto(ev, d)).toBe(false);
         expect(d.list).toHaveLength(0);
+    });
+});
+
+describe('légende et extraction Tchap', () => {
+    it('prend la légende quand Tchap la fournit à côté du nom de fichier', () => {
+        expect(tchapImage({ ...ev, content: { ...ev.content, filename: 'IMG_1.jpg', body: 'Porte arrière, serrure 3 points' } })?.title).toBe('Porte arrière, serrure 3 points');
+        expect(tchapImage({ ...ev, content: { ...ev.content, filename: 'IMG_1.jpg', body: 'IMG_1.jpg' } })?.title).toBe('IMG_1.jpg');
+    });
+
+    it('remonte tout l\'historique page par page et importe chaque image', async () => {
+        const pages: Record<string, { chunk: unknown[]; end?: string }> = {
+            '': { chunk: [ev, { type: 'm.room.message', content: { msgtype: 'm.text' } }], end: 'p2' },
+            p2: { chunk: [{ ...ev, event_id: '$def' }], end: 'p3' },
+            p3: { chunk: [] },
+        };
+        const seen: string[] = [];
+        const n = await extractRoomPhotos(async (from) => pages[from ?? ''] ?? { chunk: [] }, async (e) => { seen.push(String(e.event_id)); return true; });
+        expect(n).toBe(2);
+        expect(seen).toEqual(['$abc:tchap.gouv.fr', '$def']);
     });
 });

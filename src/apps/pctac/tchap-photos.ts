@@ -51,3 +51,28 @@ export async function importTchapPhoto(ev: Parameters<typeof tchapImage>[0], d: 
     await d.render();
     return true;
 }
+
+export interface MessagesPage { chunk: unknown[]; end?: string | undefined }
+
+const MAX_PAGES = 200;
+
+/**
+ * Remonte l'historique du salon page par page (du plus récent au plus ancien)
+ * et passe chaque image à `importOne` ; rend le nombre de photos ajoutées.
+ */
+export async function extractRoomPhotos(
+    fetchPage: (from: string | undefined) => Promise<MessagesPage>,
+    importOne: (ev: Parameters<typeof tchapImage>[0]) => Promise<boolean>,
+): Promise<number> {
+    let from: string | undefined, added = 0;
+    for (let i = 0; i < MAX_PAGES; i++) {
+        const page = await fetchPage(from);
+        for (const raw of page.chunk) {
+            const ev = raw as Parameters<typeof tchapImage>[0];
+            if (ev && typeof ev === 'object' && tchapImage(ev) && await importOne(ev)) added++;
+        }
+        if (!page.chunk.length || !page.end || page.end === from) break;
+        from = page.end;
+    }
+    return added;
+}
