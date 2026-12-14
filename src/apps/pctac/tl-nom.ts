@@ -16,8 +16,13 @@ export function nomAffiche(sender: string, displayname: string | null | undefine
   const m = mots(sender, displayname);
   if (m.length === 0) return sender;
   if (mode === 'nom') return m.map(capitalise).join(' ');
-  const sansAccent = (w: string): string => w.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/gi, '');
-  const [premier = '', dernier = ''] = [m[0], m[m.length - 1]];
-  const tri = m.length === 1 ? sansAccent(premier).slice(0, 3) : sansAccent(premier).charAt(0) + sansAccent(dernier).slice(0, 2);
-  return tri.toUpperCase() || sender;
+  return trigramme(m[m.length - 1] ?? '') || sender;
+}
+
+export function trigramme(nom: string): string {
+  const l = nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/gi, '').toUpperCase();
+  const [premier = '', ...reste] = l;
+  const cons = reste.filter((c) => !'AEIOUY'.includes(c)).filter((c, i, t) => c !== t[i - 1]);
+  if (cons.length >= 2) return premier + cons[0] + cons[cons.length - 1];
+  return (premier + cons.join('') + reste.join('')).slice(0, 3);
 }
