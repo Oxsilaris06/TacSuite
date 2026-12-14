@@ -97,8 +97,13 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
     });
 }
 
+/** Au-delà, une tuile est relancée : l'IGN laisse sans réponse une part des rafales. */
+export const TILE_FETCH_TIMEOUT_MS = 8000;
+
 function detachedTileRequest(request: Request): Request {
-    return new Request(request.url, { mode: 'cors', credentials: 'omit' });
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), TILE_FETCH_TIMEOUT_MS);
+    return new Request(request.url, { mode: 'cors', credentials: 'omit', signal: ctrl.signal });
 }
 
 /**
@@ -106,7 +111,7 @@ function detachedTileRequest(request: Request): Request {
  * d'annulation de MapLibre (tuiles abandonnées au zoom) : Firefox fait alors
  * échouer le fetch du service worker et la tuile n'est ni servie ni cachée.
  * On refait la requête sans ce signal, et on retente une fois le réseau si la
- * stratégie échoue malgré tout.
+ * stratégie échoue malgré tout. Chaque essai est borné à TILE_FETCH_TIMEOUT_MS.
  */
 export const tileFetchPlugin = {
     requestWillFetch: async ({ request }: { request: Request }): Promise<Request> => detachedTileRequest(request),

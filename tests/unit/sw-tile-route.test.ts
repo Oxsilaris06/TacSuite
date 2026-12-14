@@ -99,13 +99,18 @@ describe('serveFromNetwork — navigation (revue du 25/09, A13)', () => {
 
 describe('tuiles détachées de l\'annulation de la page', () => {
     it('refait la requête sans le signal de la page, en CORS sans cookie', async () => {
-        const { tileFetchPlugin } = await import('@shared/sw-routes.js');
+        const { tileFetchPlugin, TILE_FETCH_TIMEOUT_MS } = await import('@shared/sw-routes.js');
         const ctrl = new AbortController(); ctrl.abort();
         const req = new Request('https://server.arcgisonline.com/t/1/2/3', { signal: ctrl.signal });
         const out = await tileFetchPlugin.requestWillFetch({ request: req });
         expect(out.url).toBe(req.url);
         expect(out.signal.aborted).toBe(false);
         expect(out.credentials).toBe('omit');
+        vi.useFakeTimers();
+        const timed = await tileFetchPlugin.requestWillFetch({ request: new Request('https://data.geopf.fr/tms/1/2/3.jpeg') });
+        vi.advanceTimersByTime(TILE_FETCH_TIMEOUT_MS + 1);
+        expect(timed.signal.aborted).toBe(true);
+        vi.useRealTimers();
     });
 
     it('retente une fois le réseau quand la stratégie échoue', async () => {
