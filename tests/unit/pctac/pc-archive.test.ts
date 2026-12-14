@@ -23,7 +23,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 
-import { ADVERSARIES_KEY, LOCAL_STORAGE_KEY, PHOTOS_KEY } from '@pctac/config.js';
+import { ADVERSARIES_KEY, CUSTOM_PAX_KEY, LOCAL_STORAGE_KEY, PHOTOS_KEY } from '@pctac/config.js';
 
 // --- Mock ImageStore : indexedDB absent sous jsdom. Store en mémoire, avec un
 // interrupteur `failClearOnce` pour simuler un échec ponctuel de clear() (test
@@ -365,8 +365,9 @@ describe('importOiArchive — passerelle OI → PC-Tac (archive.js:279-456)', ()
     // plus aucun adversaire n'est compté ignoré.
     expect(result.advMerged).toBe(2); // Dupont (déjà présent) + Martin intra-batch
     expect(result.advSkipped).toBe(0);
-    expect(result.paxAdded).toBe(1); // ABC
-    expect(result.paxSkipped).toBe(2); // N/A + abc (doublon de ABC)
+    // Nico 14/12/2026 : les membres PATRACDVR de l'OI ne deviennent plus des intervenants.
+    expect(result.paxAdded).toBe(0);
+    expect(Storage.loadCollection(CUSTOM_PAX_KEY)).toHaveLength(0);
 
     const finalAdv = Storage.loadCollection(ADVERSARIES_KEY);
     expect(finalAdv).toHaveLength(2);

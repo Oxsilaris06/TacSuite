@@ -1217,7 +1217,7 @@ export const Archive: ArchiveContract = {
      * d'une session « .json » legacy). Objectif : ZÉRO double saisie sur le terrain.
      *
      *   - Adversaires (étape 2) → pcTacAdversaries (+ photo IndexedDB + galerie Photos)
-     *   - Membres PATRACDVR (trigrammes) → pcTacCustomPax (couleurs distinctes par défaut)
+     *   - Membres PATRACDVR : NON importés (décision de Nico du 14/12/2026)
      *
      * On FUSIONNE sans jamais écraser : les fiches déjà saisies sur le terrain sont
      * conservées, les doublons (même nom / même trigramme) sont ignorés.
@@ -1286,19 +1286,13 @@ export const Archive: ArchiveContract = {
         const dynPhotos: Record<string, OiDynamicPhotoEntry[] | undefined> =
             (oi.dynamic_photos && typeof oi.dynamic_photos === 'object') ? oi.dynamic_photos : {};
 
-        const paxMembers: OiPatracdvrMember[] = [];
-        (Array.isArray(oi.patracdvr_rows) ? oi.patracdvr_rows : []).forEach((r) => {
-            (r && Array.isArray(r.members) ? r.members : []).forEach((m) => paxMembers.push(m));
-        });
-        (Array.isArray(oi.patracdvr_unassigned) ? oi.patracdvr_unassigned : []).forEach((m) => paxMembers.push(m));
-
         const oiGrid = isTacticalGridSpec(oi.cartography?.grid) ? oi.cartography.grid : null;
 
         // Le fichier est-il porteur de quelque chose d'exploitable ? Les photos
         // de `dynamic_photos` comptent autant que les fiches : un OI « photos
         // seules » doit pouvoir être importé (A6).
         const hasDynPhotos = Object.values(dynPhotos).some((e) => Array.isArray(e) && e.length > 0);
-        if (!adversaries.length && !paxMembers.length && !oiGrid && !hasDynPhotos) {
+        if (!adversaries.length && !oiGrid && !hasDynPhotos) {
             throw new Error('Aucun adversaire, membre PATRACDVR, photo ni carroyage trouvé dans ce fichier OI.');
         }
 
@@ -1463,40 +1457,7 @@ export const Archive: ArchiveContract = {
             noteWrite(Storage.saveCollection(PHOTOS_KEY, applyDeltas(Storage.loadCollection(PHOTOS_KEY), new Map(), photoAdds)), 'galerie non enregistrée (stockage plein)');
         }
 
-        // --- 2) Équipe PATRACDVR → pcTacCustomPax (couleurs distinctes) ---
-        const paxList = Storage.loadCollection(CUSTOM_PAX_KEY);
-        const existingPax = new Set(paxList.map((p) => _normName(p.name)));
-        const usedColors = new Set(paxList.map((p) => ((p.color as string | undefined) || '').toLowerCase()));
-        const palette: ReadonlyArray<{ hex: string }> = (Array.isArray(FREE_MODE_COLORS) && FREE_MODE_COLORS.length) ? FREE_MODE_COLORS : [{ hex: '#a855f7' }];
-        let colorIdx = 0;
-        const nextColor = (): string => {
-            // Privilégie une couleur encore libre pour garder des intervenants visuellement distincts.
-            for (let i = 0; i < palette.length; i++) {
-                const entry = palette[(colorIdx + i) % palette.length];
-                const c = entry ? entry.hex : '#a855f7';
-                if (!usedColors.has(c.toLowerCase())) {
-                    colorIdx = (colorIdx + i + 1) % palette.length;
-                    usedColors.add(c.toLowerCase());
-                    return c;
-                }
-            }
-            const fallbackEntry = palette[colorIdx % palette.length];
-            const c = fallbackEntry ? fallbackEntry.hex : '#a855f7';
-            colorIdx++;
-            return c;
-        };
-
-        let paxAdded = 0, paxSkipped = 0;
-        paxMembers.forEach((m, i) => {
-            const trig = (m && m.trigramme || '').toString().trim().toUpperCase();
-            if (!trig || trig === 'N/A') { paxSkipped++; return; }
-            const key = _normName(trig);
-            if (existingPax.has(key)) { paxSkipped++; return; }
-            existingPax.add(key);
-            paxList.push({ id: 'oi_pax_' + Date.now().toString(36) + '_' + i, name: trig, color: nextColor() });
-            paxAdded++;
-        });
-        if (paxAdded) noteWrite(Storage.saveCollection(CUSTOM_PAX_KEY, paxList), 'intervenants non enregistrés (stockage plein)');
+        const paxAdded = 0, paxSkipped = 0;
 
         // --- 2 bis) TOUTES les photos de l'OI → galerie Photos (A6) ---
         // La photo PRINCIPALE de chaque adversaire est déjà passée par la fiche
