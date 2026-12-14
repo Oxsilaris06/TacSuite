@@ -32,6 +32,7 @@ import { extractRoomPhotos, importTchapPhoto, type MessagesPage } from '@pctac/t
 import { Storage } from '@pctac/storage.js';
 import { ImageStore } from '@pctac/image-store.js';
 import { PHOTOS_KEY } from '@pctac/config.js';
+import { nomAffiche, type TlNomMode } from '@pctac/tl-nom.js';
 import { cellOf, compareCellules, fonctionList, primaryFonction, toggleFonction } from '@pctac/tl-roles.js';
 import { roleIcon, roleIconHtml } from '@oi/role-icon.js';
 
@@ -264,6 +265,9 @@ let oidc: OidcEndpoints | null = null;
 let deviceAbort = false;
 const members = new Map<string, TlMember>();
 const names = new Map<string, string>();
+const NOM_MODE_KEY = 'pcTacTlNomMode';
+let nomMode: TlNomMode = (() => { try { return localStorage.getItem(NOM_MODE_KEY) === 'trigramme' ? 'trigramme' : 'nom'; } catch { return 'nom'; } })();
+const nomOf = (s: string): string => nomAffiche(s, names.get(s), nomMode);
 const beacons = new Map<string, TlBeacon>();
 
 /* ─── Verrou d'écran pendant un suivi en direct (décision 28, C5) ──────────
@@ -619,7 +623,7 @@ function clearRetireButton(m: TlMember): void {
 function applyVisual(sender: string, m: TlMember | undefined): void {
   if (!m || !m.iconEl) return;
   const a = cfg.assign[sender] || {};
-  const name = names.get(sender) || sender.replace(/^@/, '').split(':')[0];
+  const name = nomOf(sender);
   const tag = fnTag(a);
   // État 'stale' : marqueur réhydraté du disque (avant 1ère trame live).
   // Gris + âge depuis la dernière position connue ; jamais pulsé.
@@ -972,7 +976,7 @@ function renderOps(force?: boolean): void {
       + '</div><div class="tl-grp-body">';
     for (const [s, m] of list) {
       const a = cfg.assign[s] || {};
-      const name = names.get(s) || s.replace(/^@/, '').split(':')[0];
+      const name = nomOf(s);
       const color = STATE_COLORS[m.state ?? 'idle'] || 'var(--text-muted)';
       const fns = fonctionList(a.fonction);
       const checked = batchSel.has(s);
@@ -1576,7 +1580,19 @@ function wireTeamToggle(): void {
   }
   syncTeamToggle();
 }
+function wireNomMode(): void {
+  const sel = $('tl_nom_mode') as HTMLSelectElement | null;
+  if (!sel) return;
+  sel.value = nomMode;
+  sel.onchange = () => {
+    nomMode = sel.value === 'trigramme' ? 'trigramme' : 'nom';
+    try { localStorage.setItem(NOM_MODE_KEY, nomMode); } catch { /* choix non retenu */ }
+    applyVisualAll();
+    renderOps(true);
+  };
+}
 function wireUI(): void {
+  wireNomMode();
   const extractBtn = $('photo_extract_tchap'); if (extractBtn) extractBtn.addEventListener('click', () => { void extractTchapPhotos(); });
   if (!$('tl_toggle')) return;
   const hsInput = $('tl_hs'); if (hsInput instanceof HTMLInputElement) hsInput.value = cfg.hs || DEFAULT_HS;
