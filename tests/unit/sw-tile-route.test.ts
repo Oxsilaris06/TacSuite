@@ -118,8 +118,20 @@ describe('tuiles détachées de l\'annulation de la page', () => {
         const ok = new Response('img', { status: 200 });
         const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok);
         expect(await tileFetchPlugin.handlerDidError({ request: new Request('https://data.geopf.fr/tms/1/2/3.jpeg') })).toBe(ok);
-        spy.mockRejectedValueOnce(new TypeError('NetworkError'));
+        spy.mockRejectedValue(new TypeError('NetworkError'));
         expect(await tileFetchPlugin.handlerDidError({ request: new Request('https://data.geopf.fr/tms/1/2/3.jpeg') })).toBeUndefined();
+        spy.mockRestore();
+    });
+
+    it('retente encore après deux échecs réseau (rafales IGN)', async () => {
+        const { tileFetchPlugin } = await import('@shared/sw-routes.js');
+        const ok = new Response('img', { status: 200 });
+        const spy = vi.spyOn(globalThis, 'fetch')
+            .mockRejectedValueOnce(new TypeError('NetworkError'))
+            .mockRejectedValueOnce(new TypeError('NetworkError'))
+            .mockResolvedValueOnce(ok);
+        expect(await tileFetchPlugin.handlerDidError({ request: new Request('https://data.geopf.fr/tms/1/2/3.jpeg') })).toBe(ok);
+        expect(spy).toHaveBeenCalledTimes(3);
         spy.mockRestore();
     });
 });
