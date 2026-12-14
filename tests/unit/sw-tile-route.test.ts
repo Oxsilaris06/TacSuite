@@ -134,4 +134,20 @@ describe('tuiles détachées de l\'annulation de la page', () => {
         expect(spy).toHaveBeenCalledTimes(3);
         spy.mockRestore();
     });
+
+    it('ne lance pas plus de TILE_MAX_IN_FLIGHT tuiles à la fois par serveur', async () => {
+        const { tileFetchPlugin, TILE_MAX_IN_FLIGHT } = await import('@shared/sw-routes.js');
+        const req = (n: number) => new Request(`https://plafond.test/tms/1/2/${n}.jpeg`);
+        let started = 0;
+        const pending = Array.from({ length: TILE_MAX_IN_FLIGHT + 1 }, (_, n) =>
+            tileFetchPlugin.requestWillFetch({ request: req(n) }).then((r) => { started++; return r; }));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(started).toBe(TILE_MAX_IN_FLIGHT);
+        const [firstPending] = pending;
+        const first = await (firstPending as Promise<Request>);
+        await tileFetchPlugin.fetchDidFail({ request: first });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(started).toBe(TILE_MAX_IN_FLIGHT + 1);
+        for (const p of pending.slice(1)) await tileFetchPlugin.fetchDidSucceed({ request: await p, response: new Response('') });
+    });
 });

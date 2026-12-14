@@ -97,29 +97,67 @@ export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
     });
 }
 
-/** Au-delà, une tuile est relancée : l'IGN laisse sans réponse une part des rafales. */
 /** Relances réseau d'une tuile : l'IGN laisse 3 à 7 % d'une rafale sans réponse. */
 export const TILE_NETWORK_RETRIES = 3;
+/** Délai d'un essai, compté à partir de son départ réel (pas de l'attente en file). */
 export const TILE_FETCH_TIMEOUT_MS = 8000;
+/**
+ * Tuiles en vol par serveur. Firefox parle HTTP/1.1 à data.geopf.fr (6 connexions) :
+ * sans plafond, les tuiles attendent en file et le délai les abat avant leur départ.
+ */
+export const TILE_MAX_IN_FLIGHT = 5;
 
-function detachedTileRequest(request: Request): Request {
+const inFlight = new Map<string, number>();
+const waiting = new Map<string, Array<() => void>>();
+
+async function acquireSlot(host: string): Promise<void> {
+    const n = inFlight.get(host) ?? 0;
+    if (n < TILE_MAX_IN_FLIGHT) { inFlight.set(host, n + 1); return; }
+    await new Promise<void>((resolve) => {
+        const queue = waiting.get(host) ?? [];
+        queue.push(resolve);
+        waiting.set(host, queue);
+    });
+}
+
+function releaseSlot(host: string): void {
+    const next = waiting.get(host)?.shift();
+    if (next) { next(); return; }
+    inFlight.set(host, Math.max(0, (inFlight.get(host) ?? 1) - 1));
+}
+
+const hostOf = (url: string): string => new URL(url).host;
+
+async function detachedTileRequest(request: Request): Promise<Request> {
+    await acquireSlot(hostOf(request.url));
     const ctrl = new AbortController();
     setTimeout(() => ctrl.abort(), TILE_FETCH_TIMEOUT_MS);
     return new Request(request.url, { mode: 'cors', credentials: 'omit', signal: ctrl.signal });
+}
+
+async function slottedFetch(request: Request): Promise<Response> {
+    const detached = await detachedTileRequest(request);
+    try { return await fetch(detached); } finally { releaseSlot(hostOf(request.url)); }
 }
 
 /**
  * Greffon Workbox des tuiles. La requête de la page porte le signal
  * d'annulation de MapLibre (tuiles abandonnées au zoom) : Firefox fait alors
  * échouer le fetch du service worker et la tuile n'est ni servie ni cachée.
- * On refait la requête sans ce signal, et on retente une fois le réseau si la
- * stratégie échoue malgré tout (jusqu'à TILE_NETWORK_RETRIES fois). Chaque essai est borné à TILE_FETCH_TIMEOUT_MS.
+ * On refait la requête sans ce signal, au plus TILE_MAX_IN_FLIGHT à la fois par
+ * serveur, et on retente le réseau jusqu'à TILE_NETWORK_RETRIES fois si la
+ * stratégie échoue. Chaque essai est borné à TILE_FETCH_TIMEOUT_MS.
  */
 export const tileFetchPlugin = {
     requestWillFetch: async ({ request }: { request: Request }): Promise<Request> => detachedTileRequest(request),
+    fetchDidSucceed: async ({ request, response }: { request: Request; response: Response }): Promise<Response> => {
+        releaseSlot(hostOf(request.url));
+        return response;
+    },
+    fetchDidFail: async ({ request }: { request: Request }): Promise<void> => { releaseSlot(hostOf(request.url)); },
     handlerDidError: async ({ request }: { request: Request }): Promise<Response | undefined> => {
         for (let attempt = 0; attempt < TILE_NETWORK_RETRIES; attempt++) {
-            try { return await fetch(detachedTileRequest(request)); } catch { /* essai suivant */ }
+            try { return await slottedFetch(request); } catch { /* essai suivant */ }
         }
         return undefined;
     },
