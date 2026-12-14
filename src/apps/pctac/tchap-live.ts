@@ -28,6 +28,10 @@ import type { GeoJSONSource, Map as MapLibreMap, Marker as MapLibreMarker } from
 
 import { Persist } from '@shared/persist.js';
 import { toast } from '@shared/feedback.js';
+import { importTchapPhoto } from '@pctac/tchap-photos.js';
+import { Storage } from '@pctac/storage.js';
+import { ImageStore } from '@pctac/image-store.js';
+import { PHOTOS_KEY } from '@pctac/config.js';
 
 /* ─── types internes ────────────────────────────────────────────────────── */
 
@@ -119,6 +123,7 @@ interface TlPersistedRec {
 interface MatrixEvent {
   type: string;
   sender?: string | undefined;
+  event_id?: string | undefined;
   state_key?: string | undefined;
   origin_server_ts?: number | undefined;
   content?: Record<string, unknown> | undefined;
@@ -1074,6 +1079,7 @@ function handleEvent(ev: MatrixEvent): void {
   const type = ev.type, sender = ev.sender || '?', ts = ev.origin_server_ts || Date.now();
   const displayname = ev.content?.displayname;
   if (type === 'm.room.member' && typeof displayname === 'string') { names.set(ev.state_key || sender, displayname); return; }
+  if (type === 'm.room.message' && ev.content?.msgtype === 'm.image') { bridgePhoto(ev); return; }
   if (type === 'm.room.encrypted') { status('⚠ salon chiffré : il faut un Forum non chiffré', 'var(--civil-yellow)'); return; }
   if (/beacon_info/.test(type)) {
     const owner = ev.state_key || sender, c = ev.content || {};
@@ -1087,6 +1093,18 @@ function handleEvent(ev: MatrixEvent): void {
   const g = extractLoc(type, ev.content);
   if (g) upsert(sender, g.lat, g.lon, ts);
   else if (/beacon/.test(type)) jlog(`⚠ beacon sans position lisible — clés: ${Object.keys(ev.content || {}).join(', ')}`, 'var(--civil-yellow)');
+}
+function bridgePhoto(ev: MatrixEvent): void {
+  if (!cfg.hs || !accessToken) return;
+  void importTchapPhoto(ev, {
+    hs: cfg.hs, token: accessToken, fetchFn: (u, i) => fetch(u, { ...i, signal: aborter?.signal ?? null }),
+    compress: async (b) => (await import('@pctac/utils.js')).Utils.compressImage(b, 1024, 1024, 0.7),
+    imagePut: (id, data) => ImageStore.put(id, data),
+    load: () => Storage.loadCollection(PHOTOS_KEY),
+    save: (l) => Storage.saveCollection(PHOTOS_KEY, l),
+    render: async () => { await (await import('@pctac/ui.js')).UI.renderPhotos(); },
+  }).then((added) => { if (added) jlog(`photo Tchap ajoutée : ${names.get(ev.sender || '') || ev.sender || '?'}`, 'var(--inter-blue)'); })
+    .catch(() => jlog('⚠ photo Tchap non importée', 'var(--civil-yellow)'));
 }
 function processSync(data: MatrixSyncResponse, initial: boolean): void {
   const room = cfg.room ?? '';
